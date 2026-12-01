@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Коды МК-61 и запись программы — v1</title>
+<title>Коды МК-61 и запись программы — v2</title>
 <style>
 :root{--bg:#0f1115;--fg:#e7e9ec;--mut:#9aa3ad;--card:#171a21;--line:#2a2f3a;--ok:#3fb950;--fail:#f85149;--warn:#d29922}
 *{box-sizing:border-box}
@@ -26,7 +26,7 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
 </head>
 <body>
 <h1>Коды команд МК-61 → память ядра</h1>
-<div class="sub">v1 · программа вводится текстом, раскладывается в коды и пишется в память с адреса 00</div>
+<div class="sub">v2 · программа вводится текстом, раскладывается в коды, пишется в память с адреса 00, затем прогон</div>
 
 <div class="card">
   <textarea id="prog">2 4 × 6 =</textarea>
@@ -35,7 +35,7 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
     <button id="write" class="sec">Записать в память</button>
     <button id="run" class="sec">Прогнать 168 тактов</button>
   </div>
-  <div class="hint">Пробелы необязательны. <code>*</code>=×, <code>/</code>=÷, <code>-</code>=−. Составные: 10^x, 1/x, x^y, x², sin⁻¹, Cx, В↑, ВП, /-/, |x|, ЗН, [x], {x}, max, f 0, П→x1…x→Пe.</div>
+  <div class="hint">«Прогнать» делает всё сам: разбор, запись, сброс, прогон. Пробелы необязательны. <code>*</code>=×, <code>/</code>=÷, <code>-</code>=−. Составные: 10^x, 1/x, x^y, x², sin⁻¹, Cx, В↑, ВП, /-/, |x|, ЗН, [x], {x}, max, f 0, П→x1…x→Пe.</div>
 </div>
 
 <div class="card" id="log"></div>
@@ -78,9 +78,9 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
   function lookup(tok) {
     var t = ALIAS[tok] || tok;
     if (Object.prototype.hasOwnProperty.call(MAP, t)) return MAP[t];
-    var m = /^(?:П→x|п→x|П->x)([0-9A-Ea-e])$/.exec(tok) || /^(?:П→x|п→x)([0-9a-eA-E])$/.exec(tok);
+    var m = /^(?:П→x|п→x|П->x)([0-9A-Ea-e])$/.exec(tok);
     if (m) return 0x40 | parseInt(m[1], 16);
-    var m2 = /^(?:x→П|x->П|х→п)([0-9A-Ea-e])$/.exec(tok);
+    var m2 = /^(?:x→П|x→п|x->П|х→п)([0-9A-Ea-e])$/.exec(tok);
     if (m2) return 0x60 | parseInt(m2[1], 16);
     return null;
   }
@@ -95,10 +95,11 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
     return out;
   }
 
-  function hex2(v){ return '0x' + ('0' + v.toString(16).toUpperCase()).slice(-2); }
+  function hex2(v){ return '0x' + ('0' + (v & 0xFF).toString(16).toUpperCase()).slice(-2); }
+  function addr(n){ return ('0' + (n & 0xFF).toString(16).toUpperCase()).slice(-2); }
   function hex6(v){ var s = (v >>> 0).toString(16).toUpperCase(); while (s.length < 6) s = '0' + s; return '0x' + s; }
 
-  var state = { codes: [], bad: [] };
+  var ENG = null;
 
   function showParsed() {
     var box = document.getElementById('parsed');
@@ -108,10 +109,8 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
       var c = lookup(tok);
       if (c === null) { bad.push(tok); return; }
       codes.push(c);
-      rows += '<tr><td>' + ('0' + codes.length - 1).slice(-2) + '</td><td>' + hex2(c) + '</td><td>' + esc(tok) + '</td></tr>';
+      rows += '<tr><td>' + addr(codes.length - 1) + '</td><td>' + hex2(c) + '</td><td>' + esc(tok) + '</td></tr>';
     });
-    state.codes = codes;
-    state.bad = bad;
     box.innerHTML = '<div class="row info">Токенов: ' + toks.length + ', опознано: ' + codes.length + ', не опознано: ' + bad.length + '</div>' +
       (bad.length ? '<div class="row fail">Не опознано: ' + esc(bad.join(', ')) + '</div>' : '') +
       (codes.length ? '<table><tr><th>Адрес</th><th>Код</th><th>Клавиша</th></tr>' + rows + '</table>' : '');
@@ -128,20 +127,19 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
     return { core: core, mem: mem };
   }
 
-  function writeMem(mem, addr, code) {
-    if (typeof mem.writeAddr === 'function') { mem.writeAddr(addr, code); return 'writeAddr'; }
-    if (mem.M && typeof mem.M.length === 'number') { mem.M[addr] = code; return 'M[]'; }
-    if (Array.isArray(mem.data)) { mem.data[addr] = code; return 'data[]'; }
+  function writeMem(mem, a, code) {
+    if (typeof mem.writeAddr === 'function') { mem.writeAddr(a, code); return 'writeAddr'; }
+    if (mem.M && typeof mem.M.length === 'number') { mem.M[a] = code; return 'M[]'; }
+    if (Array.isArray(mem.data)) { mem.data[a] = code; return 'data[]'; }
     return null;
   }
-  function readMem(mem, addr) {
-    if (typeof mem.readAddr === 'function') return mem.readAddr(addr);
-    if (mem.M) return mem.M[addr];
-    if (Array.isArray(mem.data)) return mem.data[addr];
+  function readMem(mem, a) {
+    if (typeof mem.readAddr === 'function') return mem.readAddr(a);
+    if (mem.M) return mem.M[a];
+    if (Array.isArray(mem.data)) return mem.data[a];
     return null;
   }
 
-  var loaded = false;
   function loadScript(src) {
     return new Promise(function (res, rej) {
       var s = document.createElement('script');
@@ -152,8 +150,10 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
     });
   }
 
+  var loaded = false;
+
   (async function () {
-    add('ok', 'Версия страницы', 'v1 — коды МК-61, запись в память, прогон');
+    add('ok', 'Версия страницы', 'v2 — прогон сам готовит программу, путь по AK, R[36..41]');
     try {
       await loadScript('synchro.js');
       await loadScript('microcommands.js');
@@ -167,46 +167,76 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
     }
   })();
 
-  document.getElementById('parse').onclick = function () { showParsed(); };
-
-  document.getElementById('write').onclick = function () {
-    if (!loaded) { add('fail', 'Запись', 'ядро не загружено'); return; }
+  function prepare() {
+    if (!loaded) { add('fail', 'Подготовка', 'ядро не загружено'); return null; }
     var codes = showParsed();
-    if (!codes.length) { add('fail', 'Запись', 'нет кодов'); return; }
-    var b = buildCore();
-    if (!b.core.romReady) { add('fail', 'Запись', 'romReady = false'); return; }
-    var how = writeMem(b.mem, 0, codes[0]);
-    if (!how) { add('fail', 'Запись', 'память не отдаёт ни writeAddr, ни массива'); return; }
-    for (var i = 1; i < codes.length; i++) writeMem(b.mem, i, codes[i]);
+    if (!codes.length) { add('fail', 'Подготовка', 'нет кодов — проверь текст программы'); return null; }
+    try { if (!ENG) ENG = buildCore(); } catch (e) { add('fail', 'Ядро', 'ошибка создания: ' + e.message); return null; }
+    if (!ENG.core.romReady) { add('fail', 'Ядро', 'romReady = false'); return null; }
+    try { if (typeof ENG.core.reset === 'function') ENG.core.reset(); } catch (e) {}
+    try { if (typeof ENG.mem.clear === 'function') ENG.mem.clear(); } catch (e) {}
+    var how = writeMem(ENG.mem, 0, codes[0]);
+    if (!how) { add('fail', 'Память', 'не отдаёт ни writeAddr, ни массива'); return null; }
+    for (var i = 1; i < codes.length; i++) writeMem(ENG.mem, i, codes[i]);
     var back = [];
-    for (var j = 0; j < codes.length; j++) back.push(readMem(b.mem, j));
-    var same = back.every(function (v, k) { return (v & 0xFF) === (codes[k] & 0xFF); });
-    add(same ? 'ok' : 'fail', 'Запись в память', how + ', адреса 00–' + ('0' + (codes.length - 1)).slice(-2) + ', обратное чтение ' + (same ? 'совпало' : 'НЕ совпало'));
-    add('info', 'Что легло', back.map(function (v) { return (v === null || v === undefined) ? '--' : ('0' + (v & 0xFF).toString(16).toUpperCase()).slice(-2); }).join(' '));
-    window.__b = b;
-  };
+    for (var j = 0; j < codes.length; j++) back.push(readMem(ENG.mem, j));
+    var same = back.every(function (v, k) {
+      if (v === null || v === undefined) return false;
+      return (v & 0xFF) === (codes[k] & 0xFF);
+    });
+    add(same ? 'ok' : 'fail', 'Запись в память', how + ', адреса 00–' + addr(codes.length - 1) + ', обратное чтение ' + (same ? 'совпало' : 'НЕ совпало'));
+    add('info', 'Что легло', back.map(function (v) {
+      return (v === null || v === undefined) ? '--' : hex2(v).slice(2);
+    }).join(' '));
+    if (!same) return null;
+    return ENG;
+  }
+
+  document.getElementById('parse').onclick = function () { showParsed(); };
+  document.getElementById('write').onclick = function () { prepare(); };
 
   document.getElementById('run').onclick = function () {
-    if (!loaded) { add('fail', 'Прогон', 'ядро не загружено'); return; }
-    var b = window.__b;
-    if (!b) { add('fail', 'Прогон', 'сначала запиши программу в память'); return; }
+    var b = prepare();
+    if (!b) { add('fail', 'Прогон', 'программа не подготовлена, см. строки выше'); return; }
     try {
-      var snaps = [], lastAkChange = -1, prevAk = null;
+      var snaps = [], path = [], prevAk = null, lastChange = 0;
       for (var i = 0; i < 168; i++) {
         b.core.tick();
-        snaps.push({ n: i + 1, mt: b.core.microtick, AK: b.core.AK, ASP: b.core.ASP, AMK: b.core.AMK, mcmd: b.core.mcmd });
-        if (prevAk !== null && b.core.AK !== prevAk) lastAkChange = i + 1;
-        prevAk = b.core.AK;
+        var ak = b.core.AK;
+        if (prevAk === null || ak !== prevAk) {
+          path.push({ n: i + 1, ak: ak });
+          lastChange = i + 1;
+        }
+        prevAk = ak;
+        snaps.push({ n: i + 1, mt: b.core.microtick, AK: ak, ASP: b.core.ASP, AMK: b.core.AMK, mcmd: b.core.mcmd });
       }
+
       var rows = '';
       snaps.slice(0, 12).forEach(function (s) {
         rows += '<tr><td>' + s.n + '</td><td>' + s.mt + '</td><td>' + hex2(s.AK) + '</td><td>' + hex2(s.ASP) + '</td><td>' + s.AMK + '</td><td>' + hex6(s.mcmd) + '</td></tr>';
       });
+
+      var pathText = path.slice(0, 12).map(function (p) {
+        return hex2(p.ak) + ' @ ' + p.n;
+      }).join(' → ') + (path.length > 12 ? ' … (всего смен: ' + path.length + ')' : '');
+
+      var R = b.core.R || [];
+      var regs = [36, 37, 38, 39, 40, 41].map(function (k) {
+        var v = (R[k] === undefined || R[k] === null) ? 0 : R[k];
+        return 'R[' + k + ']=' + hex2(v);
+      }).join(', ');
+
       document.getElementById('runbox').innerHTML =
         '<div class="row ok">Прогон 168 тактов: без ошибок, microtick в конце = ' + b.core.microtick + '</div>' +
-        '<div class="row info">Последняя смена AK: такт ' + lastAkChange + ', AK в конце = ' + hex2(b.core.AK) + '</div>' +
+        '<div class="row info">Путь по AK: ' + esc(pathText) + '</div>' +
+        '<div class="row ' + (path.length > 1 ? 'ok' : 'warn') + '">Смен AK: ' + path.length + ', последняя на такте ' + lastChange + ', AK в конце = ' + hex2(b.core.AK) + '</div>' +
+        '<div class="row info">' + esc(regs) + '</div>' +
         '<table><tr><th>такт</th><th>mt</th><th>AK</th><th>ASP</th><th>AMK</th><th>mcmd</th></tr>' + rows + '</table>';
-      lines.push('Прогон 168 тактов: ок, microtick=' + b.core.microtick + ', последняя смена AK на такте ' + lastAkChange + ', AK=' + hex2(b.core.AK));
+
+      lines.push('Прогон 168 тактов: ок, microtick=' + b.core.microtick + ', AK в конце ' + hex2(b.core.AK));
+      lines.push('Путь по AK: ' + pathText);
+      lines.push('Регистры: ' + regs);
+      if (path.length <= 1) lines.push('ВНИМАНИЕ: AK не сдвинулся ни разу за 168 тактов');
     } catch (e) {
       add('fail', 'Прогон', 'ошибка: ' + e.message);
     }
@@ -222,8 +252,9 @@ code{background:#0c0e12;padding:1px 4px;border-radius:4px}
 
   document.getElementById('copy').onclick = function () {
     var text = lines.join('\n');
-    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert('Отчёт скопирован'); }, function () { window.prompt('Скопируй:', text); });
-    else window.prompt('Скопируй:', text);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () { alert('Отчёт скопирован'); }, function () { window.prompt('Скопируй:', text); });
+    } else window.prompt('Скопируй:', text);
   };
 })();
 </script>
