@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>МК-61 · стенд v8</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;padding:16px;background:#12141a;color:#e6e8ee;line-height:1.45}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{color:#9aa3b2;font-size:13px;margin:0 0 14px}
+  button{font:inherit;padding:9px 14px;border-radius:9px;border:1px solid #2f3542;background:#1c2030;color:#e6e8ee;margin:0 8px 10px 0;cursor:pointer}
+  button:active{background:#252b3d}
+  pre{background:#0b0d12;border:1px solid #232936;border-radius:10px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-word;margin:0}
+  .ok{color:#5fd08a}.fail{color:#ff6b6b}.info{color:#8ab4f8}
+</style>
+</head>
+<body>
+<h1>МК-61 · стенд v8</h1>
+<p class="sub">Программа 24 × 6 с адреса 01, пошаговый прогон, инспектор API</p>
+<button id="go">Загрузить ПЗУ и прогнать</button>
+<button id="copy">Скопировать отчёт</button>
+<pre id="log">Готов. Нажми «Загрузить ПЗУ и прогнать».</pre>
+<script src="rom-java.js"></script>
+<script src="emulator.js"></script>
+<script>
+(function(){
+  var Э = document.getElementById('log');
+  var СТРОКИ = [];
+  function лог(т, к){
+    СТРОКИ.push(т);
+    var строка = document.createElement('div');
+    if (к) строка.className = к;
+    строка.textContent = т;
+    Э.appendChild(строка);
+    Э.scrollTop = Э.scrollHeight;
+  }
+  function очистить(){ СТРОКИ = []; Э.innerHTML = ''; }
+
+  document.getElementById('copy').addEventListener('click', function(){
+    var текст = СТРОКИ.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(текст).then(function(){ alert('Отчёт скопирован'); },
+        function(){ alert('Не удалось скопировать'); });
+    } else {
+      var п = document.createElement('textarea');
+      п.value = текст; document.body.appendChild(п); п.select();
+      try { document.execCommand('copy'); alert('Отчёт скопирован'); }
+      catch(e){ alert('Не удалось скопировать'); }
+      document.body.removeChild(п);
+    }
+  });
+
+  // Таблицы адресации из Emulator.java
+  var PAGE_ADDRS = [[1,41],[1,83],[1,125],[1,167],[1,209],[1,251],
+                    [2,41],[2,83],[2,125],[2,167],[2,209],[2,251],
+                    [3,41],[4,41],[5,41]];
+  var SWAPS = [
+    [1,2,3,4,5,14,13,12,6,7,8,9,10,11,0],
+    [10,11,6,7,2,3,4,5,0,1,14,13,12,8,9],
+    [14,13,12,10,11,6,7,8,9,4,5,0,1,2,3]
+  ];
+
+  var ПРОГРАММА = [0x02, 0x04, 0x0E, 0x06, 0x12, 0x50];
+  var СТАРТ = 1;
+
+  function именаМетодов(о){
+    if (!о) return 'нет объекта';
+    var имена = [];
+    try { имена = Object.keys(о); } catch(e){}
+    var п = Object.getPrototypeOf(о);
+    var изПрототипа = [];
+    if (п) {
+      try { изПрототипа = Object.getOwnPropertyNames(п).filter(function(и){ return и !== 'constructor'; }); } catch(e){}
+    }
+    return 'поля: ' + (имена.length ? имена.join(', ') : '—') +
+           ' | методы: ' + (изПрототипа.length ? изПрототипа.join(', ') : '—');
+  }
+
+  function кристалл(em, номер){
+    if (номер === 1) return em.IR2_1;
+    if (номер === 2) return em.IR2_2;
+    if (номер === 3) return em.IK1302;
+    if (номер === 4) return em.IK1303;
+    if (номер === 5) return em.IK1306;
+    return null;
+  }
+
+  function адресКоманды(адрес, страница){
+    var a1 = Math.floor(адрес / 7);
+    var a2 = адрес % 7;
+    var своп = SWAPS[((страница % 3) + 3) % 3];
+    var блок = PAGE_ADDRS[своп[a1]];
+    if (a2 === 0) return [блок[0], блок[1]];
+    return [блок[0], блок[1] - 42 + a2 * 6];
+  }
+
+  function записать(em, адрес, код, страница){
+    var а = адресКоманды(адрес, страница);
+    var к = кристалл(em, а[0]);
+    if (!к || !к.M) throw new Error('нет памяти у кристалла ' + а[0]);
+    к.M[а[1]] = (код >> 4) & 15;
+    к.M[а[1] - 3] = код & 15;
+  }
+
+  function прочитать(em, адрес, страница){
+    var а = адресКоманды(адрес, страница);
+    var к = кристалл(em, а[0]);
+    if (!к || !к.M) return -1;
+    return (к.M[а[1]] & 15) * 16 + (к.M[а[1] - 3] & 15);
+  }
+
+  function индикатор(em){
+    try {
+      if (typeof em.indicatorString === 'function') return '«' + em.indicatorString() + '»';
+    } catch(e){}
+    return 'н/д';
+  }
+
+  function регистры(em){
+    try {
+      if (typeof em.regsDump === 'function') {
+        var р = em.regsDump();
+        return Array.isArray(р) ? р.join(' | ') : String(р);
+      }
+    } catch(e){}
+    return 'н/д';
+  }
+
+  async function прогнать(){
+    очистить();
+    лог('[ok] Версия страницы :: v8 — программа с адреса 01, пошаговый прогон', 'ok');
+
+    if (typeof MK61 === 'undefined') {
+      лог('[fail] MK61 не найден: emulator.js не загрузился или экспортирует другое имя', 'fail');
+      return;
+    }
+    лог('[ok] MK61 :: ' + Object.keys(MK61).join(', '), 'ok');
+
+    if (typeof ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ === 'function') {
+      лог('[info] Шаг :: читаю Java-исходники...', 'info');
+      try {
+        await ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ();
+      } catch(e) {
+        лог('[fail] Загрузка таблиц :: ' + (e && e.message ? e.message : e), 'fail');
+        return;
+      }
+    } else {
+      лог('[info] ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ нет — таблицы не подгружались', 'info');
+    }
+
+    if (typeof MK61.проверкаТаблиц === 'function') {
+      try {
+        var от = MK61.проверкаТаблиц();
+        лог('[ok] Проверка таблиц :: ' + (typeof от === 'string' ? от : JSON.stringify(от)), 'ok');
+      } catch(e){
+        лог('[fail] Проверка таблиц :: ' + e.message, 'fail');
+      }
+    }
+
+    var Создатель = MK61.Emulator || MK61.Эмулятор || MK61.Machine;
+    if (typeof Создатель !== 'function') {
+      лог('[fail] Не нашла конструктор машины. В MK61 есть: ' + Object.keys(MK61).join(', '), 'fail');
+      return;
+    }
+
+    var em;
+    try {
+      em = new Создатель();
+    } catch(e) {
+      лог('[fail] Машина не создалась :: ' + e.message, 'fail');
+      return;
+    }
+    лог('[ok] Машина :: создана', 'ok');
+    лог('[info] API машины :: ' + именаМетодов(em), 'info');
+
+    var такт = (typeof em.step === 'function') ? function(){ em.step(); }
+             : (typeof em.tick42 === 'function') ? function(){ em.tick42(); } : null;
+    if (!такт) {
+      лог('[fail] Нет ни step(), ни tick42() — пошаговый прогон невозможен', 'fail');
+      return;
+    }
+    лог('[info] Шаг такта :: ' + (typeof em.step === 'function' ? 'step()' : 'tick42()'), 'info');
+
+    // Довести до фазы включения: microtick 84 и syncCounter 4
+    var цикл = 0;
+    while (цикл < 5000) {
+      цикл++;
+      такт();
+      if (em.IR2_1 && em.IR2_1.microtick === 84 && em.syncCounter === 4) break;
+    }
+    var фаза = !!(em.IR2_1 && em.IR2_1.microtick === 84 && em.syncCounter === 4);
+    лог((фаза ? '[ok]' : '[fail]') + ' Фаза включения :: шагов ' + цикл +
+        ', microtick=' + (em.IR2_1 ? em.IR2_1.microtick : 'н/д') +
+        ', syncCounter=' + (em.syncCounter !== undefined ? em.syncCounter : 'н/д'),
+        фаза ? 'ok' : 'fail');
+    if (!фаза) {
+      лог('[fail] Фаза не достигнута — дальше писать программу нельзя', 'fail');
+      return;
+    }
+
+    var страница = 1;
+    try { страница = Math.floor((em.IR2_1.microtick / 84) | 0); } catch(e){}
+
+    // Запись программы с адреса 01
+    try {
+      for (var i = 0; i < ПРОГРАММА.length; i++) {
+        записать(em, СТАРТ + i, ПРОГРАММА[i], страница);
+      }
+      лог('[ok] Запись :: ' + ПРОГРАММА.length + ' команд с адреса 01, страница ' + страница, 'ok');
+    } catch(e) {
+      лог('[fail] Запись не удалась :: ' + e.message, 'fail');
+      return;
+    }
+
+    // Куда легла каждая команда
+    var КОДЫ = {0x02:'2',0x04:'4',0x0E:'В↑',0x06:'6',0x12:'×',0x50:'С/П'};
+    var карта = [];
+    for (var j = 0; j < ПРОГРАММА.length; j++) {
+      var а = адресКоманды(СТАРТ + j, страница);
+      карта.push('0' + (СТАРТ + j) + ': код 0x0' + ПРОГРАММА[j].toString(16).toUpperCase() +
+                 ' «' + (КОДЫ[ПРОГРАММА[j]] || '?') + '» → кристалл ' + а[0] + ', ячейка ' + а[1]);
+    }
+    for (var k = 0; k < карта.length; k++) лог('[info] Куда легла :: ' + карта[k], 'info');
+
+    // Обратное чтение
+    var прочитано = [];
+    var совпало = true;
+    for (var m = 0; m < ПРОГРАММА.length; m++) {
+      var п = прочитать(em, СТАРТ + m, страница);
+      прочитано.push('0x' + (п < 0 ? '??' : п.toString(16).toUpperCase().padStart(2,'0')));
+      if (п !== ПРОГРАММА[m]) совпало = false;
+    }
+    лог((совпало ? '[ok]' : '[fail]') + ' Обратное чтение :: ' + прочитано.join(' '), совпало ? 'ok' : 'fail');
+
+    // Счётчик команд на 01
+    if (em.R) {
+      em.R[36] = 1; em.R[39] = 0; em.R[40] = 0; em.R[41] = 0;
+      лог('[info] Счётчик :: R[36]=0x01, R[39]=0, R[40]=0, R[41]=0 (старт с адреса 01)', 'info');
+    }
+    if (em.IR2_1 && em.IR2_1.redraw_indic !== undefined) {
+      em.IR2_1.redraw_indic = true;
+      лог('[info] redraw_indic :: поднят принудительно', 'info');
+    }
+
+    лог('[info] Индикатор до старта :: ' + индикатор(em), 'info');
+
+    // Пошаговый прогон: ждём смены AK до 6 раз
+    var прошлыйAK = -1;
+    var шагПрограммы = 0;
+    var тактов = 0;
+    var предел = 4000;
+
+    while (шагПрограммы < 8 && тактов < предел) {
+      такт();
+      тактов++;
+      var ak = (em.IR2_1 && em.IR2_1.AK !== undefined) ? (em.IR2_1.AK & 0xFF) : -1;
+      if (ak !== прошлыйAK) {
+        прошлыйAK = ak;
+        шагПрограммы++;
+        лог('[step] Шаг ' + шагПрограммы + ' :: AK=0x' + (ak < 0 ? '??' : ak.toString(16).toUpperCase().padStart(2,'0')) +
+            ', индикатор ' + индикатор(em) + ', тактов ' + тактов,
+            ak === 0x50 ? 'ok' : '');
+        if (ak === 0x50) break;
+      }
+    }
+
+    лог('[info] Индикатор после :: ' + индикатор(em), 'info');
+    лог('[info] Регистры :: ' + регистры(em), 'info');
+
+    var итог = индикатор(em);
+    var есть144 = итог.indexOf('144') >= 0;
+    лог((есть144 ? '[ok]' : '[fail]') + ' ИТОГ :: ' + (есть144 ? '144 на индикаторе' : '144 не появилось'), есть144 ? 'ok' : 'fail');
+  }
+
+  document.getElementById('go').addEventListener('click', function(){
+    прогнать().catch(function(e){
+      лог('[fail] Исключение :: ' + (e && e.message ? e.message : e), 'fail');
+    });
+  });
+})();
+</script>
+</body>
+</html>
