@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Полная машина МК-61 — стенд v6</title>
+<style>
+:root{--bg:#0f1115;--fg:#e7e9ec;--mut:#9aa3ad;--card:#171a21;--line:#2a2f3a;--ok:#3fb950;--fail:#f85149;--warn:#d29922}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;margin:6px 6px 0 0;cursor:pointer}
+button.sec{background:#30363d}
+button:disabled{opacity:.6}
+.row{padding:3px 0;font-size:14px;font-family:ui-monospace,monospace;word-break:break-word}
+.ok{color:var(--ok)}.fail{color:var(--fail)}.warn{color:var(--warn)}.info{color:var(--mut)}
+.hint{font-size:12px;color:var(--mut);margin-top:8px}
+</style>
+</head>
+<body>
+<h1>Полная машина МК-61 — стенд</h1>
+<div class="sub">v6 · запись программы на обе страницы памяти, снимки индикатора каждые 100 циклов, два варианта AK</div>
+
+<div class="card">
+  <button id="run">Загрузить ПЗУ и прогнать</button>
+  <button id="copy" class="sec">Скопировать отчёт</button>
+  <div class="hint">Программа пишется дважды: на страницу 1 (как раньше) и на страницу 0 (через подмену microtick). Регистры счётчика R[36], R[39], R[40], R[41] обнуляются. Индикатор снимается каждые 100 циклов, ловится первое непустое показание.</div>
+</div>
+
+<div class="card" id="log"></div>
+
+<script src="rom-java.js?v=6"></script>
+<script src="emulator.js?v=6"></script>
+<script>
+(function () {
+  "use strict";
+  var logEl = document.getElementById("log");
+  var lines = [];
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function add(kind, label, text) {
+    var row = document.createElement("div");
+    row.className = "row " + (kind || "info");
+    row.innerHTML = "[" + esc(kind) + "] " + esc(label) + (text ? " :: " + esc(text) : "");
+    logEl.appendChild(row);
+    lines.push("[" + kind + "] " + label + (text ? " :: " + text : ""));
+  }
+  function hex(n, w) {
+    if (n === undefined || n === null || isNaN(n)) return "н/д";
+    var s = (n >>> 0).toString(16).toUpperCase();
+    while (s.length < (w || 2)) s = "0" + s;
+    return "0x" + s;
+  }
+  function hexList(arr) {
+    return arr.map(function (c) { return hex(c); }).join(" ");
+  }
+  function пол(v) {
+    if (v === undefined || v === null) return "н/д";
+    if (typeof v === "number") return hex(v);
+    return String(v);
+  }
+
+  document.getElementById("copy").onclick = function () {
+    var text = lines.join("\n");
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {}, function () {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); document.body.removeChild(ta);
+      });
+    }
+  };
+
+  document.getElementById("run").onclick = async function () {
+    var btn = this;
+    btn.disabled = true;
+    try {
+      add("ok", "Версия страницы", "v6 — запись на обе страницы, снимки индикатора, два варианта AK");
+      add("info", "emulator.js", (typeof MK61 !== "undefined" && MK61.Emulator) ? "загружен" : "НЕ загружен");
+
+      if (typeof ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ !== "function") {
+        add("fail", "rom-java.js", "нет функции ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ");
+        return;
+      }
+      if (typeof MK61 === "undefined" || !MK61.Emulator) {
+        add("fail", "emulator.js", "нет MK61.Emulator");
+        return;
+      }
+
+      add("info", "Шаг", "читаю Java-исходники...");
+      var rom;
+      try {
+        rom = await ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ();
+      } catch (e) {
+        add("fail", "Загрузка ПЗУ", e.message);
+        return;
+      }
+      ПЗУ_ИЗ_JAVA_СВОДКА(rom).forEach(function (s) { add("ok", "Таблицы", s); });
+
+      var проблемы = MK61.проверкаТаблиц(rom);
+      if (проблемы.length) проблемы.forEach(function (p) { add("fail", "Проверка таблиц", p); });
+      else add("ok", "Проверка таблиц", "все три кристалла укомплектованы");
+
+      var em = new MK61.Emulator(rom);
+      var коды = [0x02, 0x04, 0x12, 0x06, 0x14];
+
+      /* ---- 1. Дойти до фазы включения ---- */
+      var циклов = 0, фазаНа = -1;
+      for (var i = 0; i < 300; i++) {
+        em.tick42();
+        циклов++;
+        if (em.IR2_1.microtick === 84 && em.syncCounter === 4) { фазаНа = циклов; break; }
+      }
+      if (фазаНа > 0) {
+        add("ok", "Фаза включения", "цикл " + фазаНа + ", microtick=" + em.IR2_1.microtick +
+          ", syncCounter=" + em.syncCounter + ", страница " + ((em.IR2_1.microtick / 84) | 0));
+      } else {
+        add("fail", "Фаза включения", "не наступила за 300 циклов: microtick=" + em.IR2_1.microtick +
+          ", syncCounter=" + em.syncCounter + ", redraw=" + em.IK1302.redraw_indic);
+      }
+
+      /* ---- 2. Запись на обе страницы ---- */
+      var былMicrotick = em.IR2_1.microtick;
+
+      function записатьНа(p) {
+        em.IR2_1.microtick = p === 1 ? 84 : 0;
+        em.loadProgram(коды);
+        if (typeof em.importIfNeeded === "function") em.importIfNeeded();
+        return !em.pendingImport;
+      }
+      var ок1 = записатьНа(1);
+      var ок0 = записатьНа(0);
+      em.IR2_1.microtick = былMicrotick;
+
+      add(ок1 ? "ok" : "fail", "Запись, страница 1", ок1 ? "5 из 5" : "очередь импорта не очистилась");
+      add(ок0 ? "ok" : "fail", "Запись, страница 0", ок0 ? "5 из 5" : "очередь импорта не очистилась");
+
+      /* ---- 3. Чтение обеих страниц ---- */
+      function прочитать(p, сколько) {
+        var r = [];
+        for (var a = 0; a < (сколько || 8); a++) r.push(em.readCmdAt(a, p));
+        return r;
+      }
+      function совпадает(м) {
+        return м.length >= коды.length && коды.every(function (v, k) { return (м[k] & 0xFF) === v; });
+      }
+      var ч1 = прочитать(1), ч0 = прочитать(0);
+      add(совпадает(ч1) ? "ok" : "fail", "Адреса 0–7, страница 1",
+        hexList(ч1) + (совпадает(ч1) ? " — совпало с вводом" : " — НЕ совпало, ждали " + hexList(коды)));
+      add(совпадает(ч0) ? "ok" : "info", "Адреса 0–7, страница 0", hexList(ч0));
+
+      /* ---- 4. Обнулить все регистры счётчика ---- */
+      em.IK1302.R[36] = 0;
+      em.IK1302.R[39] = 0;
+      em.IK1302.R[40] = 0;
+      em.IK1302.R[41] = 0;
+      add("info", "Счётчик команд", "R[36]=0x00, R[39]=0x00, R[40]=0x00, R[41]=0x00");
+
+      /* ---- 5. Прогон со снимками ---- */
+      var путьA = [], путьB = [], прежнийA = null, прежнийB = null;
+      var первыйНепустой = null, вышлоНа = -1, снимки = [];
+      var трасса = [];
+
+      for (var ц = 0; ц < 3000; ц++) {
+        em.tick42();
+
+        if (ц < 12 && em.IR2_1.microtick === 0) {
+          трасса.push("цикл " + (ц + 1) + ": mcmd=" + пол(em.IK1302.mcmd) +
+            " out=" + пол(em.IK1302.out) + " AMK=" + пол(em.IK1302.AMK));
+        }
+
+        var akA = ((em.IK1302.R[36] | 0) + 16 * (em.IK1302.R[39] | 0)) & 0xFF;
+        var akB = ((em.IK1302.R[41] | 0) + 16 * (em.IK1302.R[40] | 0)) & 0xFF;
+        if (akA !== прежнийA) { if (путьA.length < 30) путьA.push(hex(akA) + "@" + (ц + 1)); прежнийA = akA; }
+        if (akB !== прежнийB) { if (путьB.length < 30) путьB.push(hex(akB) + "@" + (ц + 1)); прежнийB = akB; }
+
+        if (ц % 100 === 99) {
+          var стр = em.indicatorString();
+          снимки.push((ц + 1) + ":«" + стр.replace(/\s+$/, "") + "»");
+          if (первыйНепустой === null && /\d/.test(стр)) первыйНепустой = (ц + 1) + ":«" + стр + "»";
+          if (вышлоНа < 0 && стр.indexOf("144") >= 0) вышлоНа = ц + 1;
+        }
+      }
+
+      add("info", "Трасса первых тактов", трасса.length ? трасса.join(" | ") : "снимков при microtick=0 не было");
+      add("info", "Путь AK (R36+16·R39)", путьA.length ? путьA.join(" → ") : "не менялся");
+      add("info", "Путь AK (R41+16·R40)", путьB.length ? путьB.join(" → ") : "не менялся");
+      add("info", "Снимки индикатора", снимки.length ? снимки.join("  ") : "нет");
+      add(первыйНепустой ? "warn" : "info", "Первый непустой индикатор", первыйНепустой || "не появился за 3000 циклов");
+
+      var инд = em.indicatorString();
+      add(инд.indexOf("144") >= 0 ? "ok" : "info", "Индикатор после", "«" + инд + "»");
+      if (вышлоНа > 0) add("ok", "ИТОГ", "144 появилось на цикле " + вышлоНа + " — машина считает");
+      else add("fail", "ИТОГ", "144 не появилось за 3000 циклов");
+
+      /* ---- 6. Проверка, что программа на месте после прогона ---- */
+      var п1 = прочитать(1), п0 = прочитать(0);
+      add(совпадает(п1) ? "ok" : "fail", "После прогона, страница 1", hexList(п1));
+      add(совпадает(п0) ? "ok" : "info", "После прогона, страница 0", hexList(п0));
+
+      add("info", "AK диспетчера", пол(em.IK1302.AK));
+      add("info", "R[36] / R[39] / R[40] / R[41]",
+        пол(em.IK1302.R[36]) + " / " + пол(em.IK1302.R[39]) + " / " +
+        пол(em.IK1302.R[40]) + " / " + пол(em.IK1302.R[41]));
+      add("info", "AK математики", пол(em.IK1303.AK) + ", microtick " + em.IK1303.microtick);
+      add("info", "AK доп. функций", пол(em.IK1306.AK) + ", microtick " + em.IK1306.microtick);
+      add("info", "IR2_1 / IR2_2", em.IR2_1.microtick + " / " + em.IR2_2.microtick);
+      add("info", "syncCounter", String(em.syncCounter));
+
+      var снимок = em.regsDump();
+      var ключи = Object.keys(снимок);
+      add("info", "Регистры", ключи.slice(0, 8).map(function (k) {
+        return k + "=" + String(снимок[k]).trim();
+      }).join(" | "));
+      if (ключи.length > 8) {
+        add("info", "Регистры (дальше)", ключи.slice(8, 15).map(function (k) {
+          return k + "=" + String(снимок[k]).trim();
+        }).join(" | "));
+      }
+    } catch (e) {
+      add("fail", "Исключение", (e && e.message) ? e.message : String(e));
+    } finally {
+      btn.disabled = false;
+    }
+  };
+})();
+</script>
+</body>
+</html>
