@@ -14,35 +14,44 @@
   html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
     font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
     -webkit-text-size-adjust:100%}
-  body{padding:10px 10px 28px;max-width:720px;margin:0 auto}
-  header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-  header .t{font-size:15px;font-weight:600;letter-spacing:.2px;flex:1 1 auto}
+  body{padding:8px 8px 24px;max-width:720px;margin:0 auto}
+  header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+  header .t{font-size:14px;font-weight:600;letter-spacing:.2px;flex:1 1 auto}
   header button{background:var(--panel);color:var(--txt);border:1px solid var(--line);
-    border-radius:10px;padding:7px 11px;font-size:13px}
+    border-radius:9px;padding:6px 10px;font-size:12.5px}
   header button:active{background:#202834}
 
+  /* индикатор — крупный, как на настоящем МК */
   #indWrap{background:#0b1a12;border:1px solid #22352a;border-radius:12px;
-    padding:8px 10px;margin:4px 0 6px;overflow:hidden}
-  #ind{display:flex;justify-content:flex-end;gap:3px}
+    padding:7px 8px;margin:2px 0 4px;overflow:hidden}
+  #ind{display:flex;justify-content:flex-end;gap:2px}
   .dg{flex:1 1 0;min-width:0;text-align:center;font-family:"Courier New",monospace;
-    font-size:24px;font-weight:700;line-height:1.25;color:var(--dim);
-    background:#0d1f15;border-radius:5px;padding:2px 0;position:relative}
-  .dg.on{color:var(--on);text-shadow:0 0 9px rgba(124,252,155,.55)}
+    font-size:31px;font-weight:700;line-height:1.2;color:var(--dim);
+    background:#0d1f15;border-radius:5px;padding:3px 0;position:relative;
+    letter-spacing:0}
+  .dg.on{color:var(--on);text-shadow:0 0 10px rgba(124,252,155,.6)}
   .dg.sep{background:transparent}
-  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:24px;line-height:1}
-  .dg i.off{display:none}
+  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:30px;line-height:1}
 
-  #diag{font-size:11.5px;color:var(--muted);line-height:1.45;margin:2px 0 10px;word-break:break-word}
+  /* диагностика скрыта по умолчанию, включается кнопкой в шапке */
+  #diag{display:none;font-size:11.5px;color:var(--muted);line-height:1.45;
+    margin:4px 0 8px;word-break:break-word}
+  #diag.show{display:block}
   #diag b{color:#cfd9e6;font-weight:600}
-  .lbl{font-size:11px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:12px 0 6px}
 
-  #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-  .k{position:relative;border:0;border-radius:11px;background:var(--key);color:var(--keyTxt);
-    padding:16px 2px 8px;font-size:20px;font-weight:700;line-height:1;
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:10px 0 5px}
+  .mini{background:var(--panel);color:var(--muted);border:1px solid var(--line);
+    border-radius:8px;padding:3px 9px;font-size:11px}
+
+  /* клавиатура — компактнее */
+  #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .k{position:relative;border:0;border-radius:9px;background:var(--key);color:var(--keyTxt);
+    padding:11px 1px 6px;font-size:17px;font-weight:700;line-height:1;
     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
-    min-height:52px;font-family:inherit;box-shadow:0 2px 0 rgba(0,0,0,.28)}
+    min-height:43px;font-family:inherit;box-shadow:0 2px 0 rgba(0,0,0,.28)}
   .k:active{transform:translateY(1px);box-shadow:none;filter:brightness(.94)}
-  .k .s{position:absolute;top:3px;left:0;right:0;font-size:9.5px;font-weight:600;
+  .k .s{position:absolute;top:2px;left:0;right:0;font-size:8px;font-weight:600;
     color:#5a6878;letter-spacing:0;line-height:1}
   .k.f{background:#f4e04d;color:#2b2a08}
   .k.k{background:#5fd3f3;color:#062430}
@@ -50,39 +59,42 @@
   .k.fn{background:var(--fun);color:var(--funTxt)}
   .k.fn .s{color:#93a3b6}
 
-  #log{display:flex;flex-wrap:wrap;gap:5px;min-height:24px}
-  .chip{background:#1b2430;border:1px solid var(--line);border-radius:7px;
-    padding:3px 7px;font-size:11.5px;color:#b9c6d6;font-family:"Courier New",monospace}
+  #log{display:flex;flex-wrap:wrap;gap:4px;min-height:22px}
+  .chip{background:#1b2430;border:1px solid var(--line);border-radius:6px;
+    padding:2px 6px;font-size:11px;color:#b9c6d6;font-family:"Courier New",monospace}
   .chip:last-child{color:var(--on);border-color:#2b4a37}
 
-  #progWrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px}
-  #prog{width:100%;min-height:96px;resize:vertical;background:#0d1015;color:#dfe8f2;
-    border:1px solid var(--line);border-radius:9px;padding:8px 9px;
-    font-family:"Courier New",monospace;font-size:14px;line-height:1.5}
-  #acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  #progWrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px}
+  #prog{width:100%;min-height:88px;resize:vertical;background:#0d1015;color:#dfe8f2;
+    border:1px solid var(--line);border-radius:9px;padding:7px 8px;
+    font-family:"Courier New",monospace;font-size:13.5px;line-height:1.5}
+  #acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
   #acts button{flex:1 1 auto;background:#202834;color:var(--txt);border:1px solid var(--line);
-    border-radius:9px;padding:9px 10px;font-size:13px}
+    border-radius:9px;padding:8px 9px;font-size:12.5px}
   #acts button:active{background:#27313d}
   #acts button.main{background:#1f6b45;border-color:#2a8a58;color:#eafff2;font-weight:600}
-  #checks{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
-  .chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+  #checks{display:flex;flex-wrap:wrap;gap:9px;margin-top:7px}
+  .chk{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted)}
   .chk input{accent-color:#39b57a}
 
-  #fields{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  #fields{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
   .rg{background:var(--panel);border:1px solid var(--line);border-radius:8px;
-    padding:5px 7px;font-size:12px;display:flex;justify-content:space-between;gap:6px}
+    padding:4px 6px;font-size:11.5px;display:flex;justify-content:space-between;gap:5px}
   .rg b{color:var(--muted);font-weight:600;white-space:nowrap}
   .rg span{color:var(--on);font-family:"Courier New",monospace;font-weight:700;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+  /* ядро на весь экран телефона, кнопка возврата внизу */
   #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
-    background:#000;z-index:50}
-  #core.show{left:0;top:0;width:100vw;height:78vh}
-  #coreBar{display:none;position:fixed;left:0;top:78vh;right:0;z-index:51;
-    background:var(--panel);border-top:1px solid var(--line);padding:8px 12px}
-  #coreBar.show{display:flex;gap:8px;justify-content:flex-end}
-  #coreBar button{background:#202834;color:var(--txt);border:1px solid var(--line);
-    border-radius:9px;padding:9px 14px;font-size:14px}
+    background:#0f1115;z-index:50}
+  #core.show{left:0;top:0;width:100vw;height:calc(100vh - 56px)}
+  #coreBar{display:none;position:fixed;left:0;bottom:0;right:0;z-index:51;
+    background:var(--panel);border-top:1px solid var(--line);
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  #coreBar.show{display:flex;gap:8px}
+  #coreBar button{flex:1 1 auto;background:#202834;color:var(--txt);border:1px solid var(--line);
+    border-radius:10px;padding:11px 14px;font-size:14px;font-weight:600}
+  #coreBar button:active{background:#27313d}
 </style>
 </head>
 <body>
@@ -90,6 +102,7 @@
 <header>
   <div class="t">МК-61 · оболочка</div>
   <button id="btnPwr">ВКЛ</button>
+  <button id="btnDiag">Диаг</button>
   <button id="btnCore">Ядро</button>
   <button id="btnReload">Обновить</button>
 </header>
@@ -100,15 +113,18 @@
 <div class="lbl">Клавиатура</div>
 <div id="keys"></div>
 
-<div class="lbl">Нажатия</div>
+<div class="row">
+  <div class="lbl">Нажатия</div>
+  <button id="btnLogClear" class="mini">Очистить</button>
+</div>
 <div id="log"></div>
 
 <div class="lbl">Программа</div>
 <div id="progWrap">
   <textarea id="prog" spellcheck="false" autocapitalize="off" autocorrect="off"
-    placeholder="Код программы в формате ядра: 05 1 2 + или 05 01 02 10"></textarea>
+    placeholder="Код программы: 02 04 0E 06 12 50"></textarea>
   <div id="acts">
-    <button id="btnRead">Прочитать из памяти</button>
+    <button id="btnRead">Прочитать</button>
     <button id="btnWrite" class="main">Ввести в память</button>
     <button id="btnClear">Очистить</button>
   </div>
@@ -134,6 +150,33 @@
   ];
   var KEY = 'mk61_core_html_v3';
 
+  /* переоформление ядра при показе внутри оболочки: вертикально, без корпуса */
+  var CORE_CSS = [
+    'html,body{overflow:auto!important;background:#0f1115!important}',
+    'body{display:block!important;padding:0 6px 10px!important}',
+    'div{max-width:100%!important}',
+    '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;margin:0!important}',
+    '#Общая_таблица>tbody{display:block!important;width:100%!important}',
+    '#Общая_таблица>tbody>tr{display:block!important;width:100%!important}',
+    '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;box-sizing:border-box!important}',
+    '#Калькулятор,#каретка,.прозр_кнопка,.прозр_перекл,.перекл,.разряд{display:none!important}',
+    '#Таблица_регистров{width:100%!important;margin:0 0 8px!important;padding:6px 4px!important;border-radius:12px!important}',
+    '#Таблица_регистров table{width:100%!important}',
+    '#Таблица_регистров table tr:nth-child(2){display:flex!important;flex-direction:column!important}',
+    '#Таблица_регистров table tr:nth-child(2)>td{display:block!important;width:100%!important;border-left:0!important;padding:2px 0!important}',
+    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(2){order:1}',
+    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(1){order:2}',
+    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(3){order:3}',
+    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(4){order:4}',
+    '#Таблица_регистров table tr:nth-child(3){display:block!important}',
+    '#Таблица_регистров table tr:nth-child(3)>td{display:block!important;width:100%!important;order:5}',
+    '#Таблица_регистров input[type="text"]{max-width:100%!important;font-size:13px!important;width:110px!important}',
+    'input[type="button"]{max-width:100%!important}',
+    '#Код{width:100%!important;height:170px!important;margin:0!important;font-size:13px!important;border-radius:10px!important}',
+    '.бел_т{font-size:12.5px!important}',
+    'td{text-align:left}'
+  ].join('');
+
   var frame = document.getElementById('core');
   var diag  = document.getElementById('diag');
   var indEl = document.getElementById('ind');
@@ -144,6 +187,7 @@
   var checkEl = document.getElementById('checks');
 
   var win = null, doc = null, root = null, ready = false, presses = 0, srcName = '';
+  var diagUser = false;
 
   /* ---------- клавиатура ---------- */
   var KEYS = [
@@ -551,8 +595,6 @@
     return true;
   }
 
-  function coreTextarea(){ return coreField(); }
-
   function coreClickByText(text){
     if (!doc) return false;
     var all = doc.querySelectorAll('input[type=button],button,input[type=submit]');
@@ -578,7 +620,7 @@
 
   document.getElementById('btnWrite').addEventListener('click', function(){
     var f = coreField();
-    if (!f) { diag.textContent = 'поле кода в ядре не найдено'; return; }
+    if (!f) { showDiag('поле кода в ядре не найдено'); return; }
     coreSetText(f, progEl.value);
     coreClickByText('Ввести в память');
     setTimeout(update, 260);
@@ -586,6 +628,11 @@
 
   document.getElementById('btnClear').addEventListener('click', function(){
     progEl.value = '';
+  });
+
+  document.getElementById('btnLogClear').addEventListener('click', function(){
+    pressLog.length = 0;
+    renderLog();
   });
 
   /* ---------- галочки ядра ---------- */
@@ -622,6 +669,11 @@
   }
 
   /* ---------- диагностика ---------- */
+  function showDiag(msg){
+    diag.classList.add('show');
+    if (msg) diag.textContent = msg;
+  }
+
   function update(){
     if (!ready) return;
     root = root || findRoot();
@@ -644,7 +696,7 @@
     var fld = coreField();
     var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v11</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v12</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · поле кода: ' + fldName +
       ' · нажатий ' + presses +
@@ -659,6 +711,7 @@
     if (idx >= list.length){ fail('все источники недоступны'); return; }
     var one = list[idx];
     diag.textContent = 'загружаю ' + one.name + '…';
+    diag.classList.add('show');
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 30000) : null;
 
@@ -682,9 +735,15 @@
 
   function mount(html){
     var base = '<base href="' + DIR + '">';
+    var css  = '<style id="mk61-override">' + CORE_CSS + '</style>';
     var doc2 = html.indexOf('<head>') >= 0
       ? html.replace('<head>', '<head>' + base)
       : base + html;
+    if (doc2.indexOf('</head>') >= 0){
+      doc2 = doc2.replace('</head>', css + '</head>');
+    } else {
+      doc2 = css + doc2;
+    }
     frame.srcdoc = doc2;
     frame.onload = function(){
       win = frame.contentWindow;
@@ -703,6 +762,8 @@
       root = findRoot();
       update();
       setInterval(update, 350);
+      /* диагностику показываем только при проблеме или по кнопке */
+      if (!diagUser) setTimeout(function(){ diag.classList.remove('show'); }, 1800);
       return;
     }
     if (n > 80){ fail('корпус не построился: кнопок ' + btns + ', знакомест ' + cells); return; }
@@ -710,6 +771,7 @@
   }
 
   function fail(msg){
+    diag.classList.add('show');
     diag.textContent = 'Не запустилось: ' + msg + '. Нажми «Обновить».';
   }
 
@@ -724,13 +786,21 @@
     setTimeout(update, 500);
   });
 
+  document.getElementById('btnDiag').addEventListener('click', function(){
+    diagUser = true;
+    diag.classList.toggle('show');
+    update();
+  });
+
   document.getElementById('btnCore').addEventListener('click', function(){
     frame.classList.add('show');
     document.getElementById('coreBar').classList.add('show');
+    setTimeout(function(){ try { doc.defaultView.scrollTo(0,0); } catch(e){} }, 120);
   });
   document.getElementById('btnCoreClose').addEventListener('click', function(){
     frame.classList.remove('show');
     document.getElementById('coreBar').classList.remove('show');
+    update();
   });
 
   document.getElementById('btnReload').addEventListener('click', function(){
