@@ -1,12 +1,16 @@
 /* rom-java.js — таблицы ПЗУ МК-61 прямо из Java-исходников greagre/pmk-android.
  *
- * v2 (исправление 404): ветка репозитория называется master, а не main.
- * Пробуем несколько источников по очереди, чтобы одна недоступная ветка
- * или один заблокированный CDN не валили всю страницу.
+ * v3:
+ *   - raw.githubusercontent.com/master идёт ПЕРВЫМ (jsDelivr кэширует @master
+ *     до 12 часов и может отдавать устаревшее);
+ *   - к каждому адресу добавляется ?t=<время>, иначе браузер и CDN отдают
+ *     старый ответ и кажется, что ветка неверная;
+ *   - ROM_JAVA_VERSION — чтобы страница могла сказать, какая версия
+ *     скрипта реально загрузилась (главная причина прошлых 404 в отчётах —
+ *     закэшированный старый rom-java.js);
+ *   - пустой массив после разбора теперь считается ошибкой, а не «нулём».
  *
- *  1) jsDelivr  https://cdn.jsdelivr.net/gh/OWNER/REPO@BRANCH/PATH
- *  2) raw       https://raw.githubusercontent.com/OWNER/REPO/master/PATH
- *  3) raw       .../main/PATH  (на случай, если ветку переименуют)
+ * Ветка репозитория называется master, а не main.
  *
  * Разбор: вырезаем тело массива по имени, убираем //комментарии,
  * затем собираем числа. Комментарии убирать обязательно: в MCommands.java
@@ -15,6 +19,8 @@
  */
 (function (global) {
   "use strict";
+
+  global.ROM_JAVA_VERSION = "3";
 
   var REPO = "greagre/pmk-android";
   var BASE = "pmk/app/src/main/java/com/cax/pmk/emulator/";
@@ -32,10 +38,18 @@
     { key: "ИК1306", u: "ik1306_urom", m: "ik1306_mrom", s: "ik1306_srom", uLen: 68, mLen: 256, sLen: 1152 }
   ];
 
+  function host(url) {
+    try { return url.split("/")[2]; } catch (e) { return url; }
+  }
+
+  function bust(url) {
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+  }
+
   function candidates(file) {
     return [
-      "https://cdn.jsdelivr.net/gh/" + REPO + "@master/" + BASE + file,
       "https://raw.githubusercontent.com/" + REPO + "/master/" + BASE + file,
+      "https://cdn.jsdelivr.net/gh/" + REPO + "@master/" + BASE + file,
       "https://raw.githubusercontent.com/" + REPO + "/main/" + BASE + file
     ];
   }
@@ -46,19 +60,19 @@
     for (var i = 0; i < list.length; i++) {
       var url = list[i];
       try {
-        var r = await fetch(url, { cache: "no-store" });
+        var r = await fetch(bust(url), { cache: "no-store" });
         if (r.ok) {
           var t = await r.text();
           if (t && t.length > 50) return { text: t, url: url };
-          tried.push(url.split("/")[2] + ": пусто");
+          tried.push(host(url) + " пусто");
         } else {
-          tried.push(url.split("/")[2] + ": HTTP " + r.status);
+          tried.push(host(url) + " HTTP " + r.status);
         }
       } catch (e) {
-        tried.push(url.split("/")[2] + ": " + (e && e.message ? e.message : "ошибка сети"));
+        tried.push(host(url) + " " + (e && e.message ? e.message : "сеть/CORS"));
       }
     }
-    throw new Error(file + " — " + tried.join("; "));
+    throw new Error(file + " не загрузился: " + tried.join("; "));
   }
 
   /* Вырезать массив по имени и вернуть числа. */
@@ -84,7 +98,7 @@
         : parseInt(s, 10);
       if (!isNaN(v)) out.push(v >>> 0);
     }
-    return out;
+    return out.length ? out : null;
   }
 
   /* Главная точка входа, её ждёт страница. */
@@ -95,10 +109,10 @@
     for (var f = 0; f < FILES.length; f++) {
       var item = FILES[f];
       var got = await fetchText(item.file);
-      sources.push(item.file + " ← " + got.url.split("/")[2]);
+      sources.push(item.file + " ← " + host(got.url));
       for (var a = 0; a < item.arrays.length; a++) {
         var arr = cutArray(got.text, item.arrays[a]);
-        if (arr && arr.length) rom[item.arrays[a]] = arr;
+        if (arr) rom[item.arrays[a]] = arr;
       }
     }
 
@@ -109,17 +123,15 @@
         микрокоманды: rom[ch.u] || [],
         команды: rom[ch.m] || [],
         синхропрограммы: rom[ch.s] || [],
-        _ждали: { микрокоманды: ch.uLen, команды: mLenSafe(ch), синхропрограммы: ch.sLen }
+        _ждали: { микрокоманды: ch.uLen, команды: ch.mLen, синхропрограммы: ch.sLen }
       };
     }
     return result;
-
-    function mLenSafe(x) { return x.mLen; }
   }
 
   function ПЗУ_ИЗ_JAVA_СВОДКА(rom) {
     var out = [];
-    out.push("загрузчик v2 (jsDelivr → raw master → raw main)");
+    out.push("загрузчик v3 (raw master → jsDelivr → raw main), обход кэша включён");
     if (rom._sources) out.push(rom._sources.join(", "));
     CHIPS.forEach(function (ch) {
       var r = rom[ch.key] || {};
