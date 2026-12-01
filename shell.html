@@ -1,142 +1,318 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>МК-61 · оболочка</title>
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem('mk61_theme');
+    if (t !== 'light' && t !== 'dark' && t !== 'beige') t = 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  }catch(e){}
+})();
+</script>
 <style>
-  :root{
-    --bg:#0f1115; --panel:#161a21; --line:#252c36;
-    --on:#7CFC9B; --dim:#22402c; --txt:#e8edf3; --muted:#8b98a8;
-    --key:#e9edf2; --keyTxt:#12161c; --fun:#2a323d; --funTxt:#dbe4ee;
+  :root[data-theme="light"]{
+    --bg:#F4F6F5; --panel:#FFFFFF; --frame:#C9D3CD; --text:#1B2A22; --muted:#63756B;
+    --lcd:#E8F0EA; --lcd-ink:#1B3B2A; --key:#FFFFFF; --keyTxt:#1B2A22; --accent:#1F6B45;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0E1411; --panel:#16211B; --frame:#2B3A31; --text:#D8E8DE; --muted:#7C8F84;
+    --lcd:#0A100C; --lcd-ink:#7CFFB2; --key:#1B2A22; --keyTxt:#D8E8DE; --accent:#2E8B57;
+  }
+  :root[data-theme="beige"]{
+    --bg:#F1E7D6; --panel:#FBF3E4; --frame:#D8C7A8; --text:#3E3323; --muted:#8A7A5E;
+    --lcd:#241F16; --lcd-ink:#C8A96A; --key:#FBF3E4; --keyTxt:#3E3323; --accent:#8C6A2F;
   }
   *{box-sizing:border-box}
-  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
     font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
     -webkit-text-size-adjust:100%}
-  body{padding:8px 8px 24px;max-width:720px;margin:0 auto}
-  header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-  header .t{font-size:14px;font-weight:600;letter-spacing:.2px;flex:1 1 auto}
-  header button{background:var(--panel);color:var(--txt);border:1px solid var(--line);
-    border-radius:9px;padding:6px 10px;font-size:12.5px}
-  header button:active{background:#202834}
+  body{max-width:720px;margin:0 auto;padding:8px 8px 28px}
 
-  #indWrap{background:#0b1a12;border:1px solid #22352a;border-radius:12px;
-    padding:7px 8px;margin:2px 0 4px;overflow:hidden}
-  #ind{display:flex;justify-content:flex-end;gap:2px}
+  /* ——— шапка ——— */
+  .topbar{display:flex;align-items:center;gap:8px;padding:8px 10px;
+    border:1px solid var(--frame);border-radius:12px;background:var(--panel);margin-bottom:8px}
+  .topbar__title{font:700 14px/1 system-ui,sans-serif;flex:none;white-space:nowrap}
+
+  /* ——— единая компактная кнопка ——— */
+  .btn{height:32px;padding:0 10px;flex:none;border:1px solid var(--frame);border-radius:8px;
+    background:var(--panel);color:var(--text);font:500 13px/1.15 system-ui,sans-serif;
+    display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+    cursor:pointer;font-family:inherit}
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.45}
+  .btn--primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn--stack{height:38px;white-space:normal;text-align:center;line-height:1.12;padding:0 9px}
+  .btn--mini{height:28px;font-size:12px;padding:0 8px}
+  .theme-btn{margin-left:auto;width:32px;height:32px;flex:none;border:1px solid var(--frame);
+    border-radius:8px;background:var(--panel);color:var(--text);font-size:16px;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;margin-top:8px}
+
+  /* ——— вкладки ——— */
+  .tab{display:none}
+  .tab.show{display:block}
+
+  /* ——— индикатор ——— */
+  .lcd{background:var(--lcd);border:1px solid var(--frame);border-radius:12px;
+    padding:7px 8px;margin:0 0 8px;overflow:hidden}
+  .lcd__row{display:flex;justify-content:flex-end;gap:2px}
   .dg{flex:1 1 0;min-width:0;text-align:center;font-family:"Courier New",monospace;
-    font-size:31px;font-weight:700;line-height:1.2;color:var(--dim);
-    background:#0d1f15;border-radius:5px;padding:3px 0;position:relative;
-    letter-spacing:0}
-  .dg.on{color:var(--on);text-shadow:0 0 10px rgba(124,252,155,.6)}
-  .dg.sep{background:transparent}
-  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:30px;line-height:1}
+    font-size:30px;font-weight:700;line-height:1.2;color:var(--muted);
+    border-radius:5px;padding:3px 0;position:relative}
+  .dg.on{color:var(--lcd-ink);text-shadow:0 0 10px rgba(60,200,120,.35)}
+  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:28px;line-height:1}
+  .dg i.off{opacity:0}
 
-  #diag{display:none;font-size:11.5px;color:var(--muted);line-height:1.45;
-    margin:4px 0 8px;word-break:break-word}
-  #diag.show{display:block}
-  #diag b{color:#cfd9e6;font-weight:600}
-
-  .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:10px 0 5px}
-  .mini{background:var(--panel);color:var(--muted);border:1px solid var(--line);
-    border-radius:8px;padding:3px 9px;font-size:11px}
-
-  #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
-  .k{position:relative;border:0;border-radius:9px;background:var(--key);color:var(--keyTxt);
-    padding:11px 1px 6px;font-size:17px;font-weight:700;line-height:1;
+  /* ——— клавиатура ——— */
+  #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:8px}
+  .k{position:relative;border:1px solid var(--frame);border-radius:9px;background:var(--key);
+    color:var(--keyTxt);padding:11px 1px 6px;font-size:17px;font-weight:700;line-height:1;
     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
-    min-height:43px;font-family:inherit;box-shadow:0 2px 0 rgba(0,0,0,.28)}
-  .k:active{transform:translateY(1px);box-shadow:none;filter:brightness(.94)}
+    min-height:43px;font-family:inherit;cursor:pointer}
+  .k:active{transform:translateY(1px);filter:brightness(.95)}
   .k .s{position:absolute;top:2px;left:0;right:0;font-size:8px;font-weight:600;
-    color:#5a6878;letter-spacing:0;line-height:1}
-  .k.f{background:#f4e04d;color:#2b2a08}
-  .k.k{background:#5fd3f3;color:#062430}
-  .k.cx{background:#e14b4b;color:#fff}
-  .k.fn{background:var(--fun);color:var(--funTxt)}
-  .k.fn .s{color:#93a3b6}
+    color:var(--muted);letter-spacing:0;line-height:1}
+  .k.f{background:#E8C64A;color:#2B2A08}
+  .k.k{background:#5AA7C8;color:#04222C}
+  .k.cx{background:#C8534B;color:#FFFFFF}
 
-  #log{display:flex;flex-wrap:wrap;gap:4px;min-height:22px}
-  .chip{background:#1b2430;border:1px solid var(--line);border-radius:6px;
-    padding:2px 6px;font-size:11px;color:#b9c6d6;font-family:"Courier New",monospace}
-  .chip:last-child{color:var(--on);border-color:#2b4a37}
-
-  #progWrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px}
-  #prog{width:100%;min-height:88px;resize:vertical;background:#0d1015;color:#dfe8f2;
-    border:1px solid var(--line);border-radius:9px;padding:7px 8px;
-    font-family:"Courier New",monospace;font-size:13.5px;line-height:1.5}
-  #acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-  #acts button{flex:1 1 auto;background:#202834;color:var(--txt);border:1px solid var(--line);
-    border-radius:9px;padding:8px 9px;font-size:12.5px}
-  #acts button:active{background:#27313d}
-  #acts button.main{background:#1f6b45;border-color:#2a8a58;color:#eafff2;font-weight:600}
-  #checks{display:flex;flex-wrap:wrap;gap:9px;margin-top:7px}
-  .chk{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted)}
-  .chk input{accent-color:#39b57a}
-
-  #fields{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-  .rg{background:var(--panel);border:1px solid var(--line);border-radius:8px;
-    padding:4px 6px;font-size:11.5px;display:flex;justify-content:space-between;gap:5px}
-  .rg b{color:var(--muted);font-weight:600;white-space:nowrap}
-  .rg span{color:var(--on);font-family:"Courier New",monospace;font-weight:700;
+  /* ——— карточки ——— */
+  .card{background:var(--panel);border:1px solid var(--frame);border-radius:12px;
+    padding:8px;margin-bottom:8px}
+  .lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);
+    text-transform:uppercase;margin:0 0 5px}
+  .lbl:not(:first-child){margin-top:8px}
+  .grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .cell{background:var(--bg);border:1px solid var(--frame);border-radius:6px;
+    padding:2px 5px;display:flex;justify-content:space-between;gap:4px;font-size:11px;
+    min-width:0}
+  .cell b{color:var(--muted);font-weight:600}
+  .cell span{color:var(--lcd-ink);font-family:"Courier New",monospace;font-weight:700;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+  /* ——— поле кода ——— */
+  #progWrap{background:var(--panel);border:1px solid var(--frame);border-radius:12px;padding:8px}
+  #prog{width:100%;height:165px;resize:vertical;background:var(--bg);color:var(--text);
+    border:1px solid var(--frame);border-radius:9px;padding:7px 8px;
+    font-family:"Courier New",monospace;font-size:13.5px;line-height:1.5;
+    -webkit-appearance:none}
+  #prog::placeholder{color:var(--muted)}
+
+  /* ——— лог нажатий ——— */
+  #log{display:flex;flex-wrap:wrap;gap:4px;min-height:20px;margin-top:8px}
+  .chip{background:var(--panel);border:1px solid var(--frame);border-radius:6px;
+    padding:2px 6px;font-size:11px;color:var(--muted);font-family:"Courier New",monospace}
+  .chip:last-child{color:var(--lcd-ink);border-color:var(--accent)}
+
+  /* ——— библиотека ——— */
+  .pcard{border:1px solid var(--frame);border-radius:10px;background:var(--panel);
+    padding:8px;margin-bottom:8px}
+  .pcard__top{display:flex;gap:8px;align-items:center}
+  .pcard__cb{width:18px;height:18px;flex:none;accent-color:var(--accent);margin:0}
+  .pcard__name{font-weight:600;font-size:13px;flex:1 1 auto;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pcard__meta{font-size:11px;color:var(--muted);flex:none}
+  .pcard__code{font-family:"Courier New",monospace;font-size:11.5px;margin:5px 0 6px;
+    word-break:break-all;color:var(--text);opacity:.85}
+  .pcard__acts{display:flex;gap:6px;flex-wrap:wrap}
+  .empty{padding:14px 10px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .status{font-size:11.5px;color:var(--muted);margin-top:8px;min-height:16px}
+
+  /* ——— диалоги ——— */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;
+    align-items:center;justify-content:center;padding:16px;z-index:100}
+  .overlay.show{display:flex}
+  .dialog{background:var(--panel);border:1px solid var(--frame);border-radius:14px;
+    padding:14px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .dialog__title{font-weight:700;font-size:14px;margin-bottom:7px}
+  .dlg-msg{font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:10px}
+  .dlg-input{width:100%;height:36px;border:1px solid var(--frame);border-radius:8px;
+    background:var(--bg);color:var(--text);padding:0 10px;font-size:13px;font-family:inherit}
+  .dialog__btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+
+  /* ——— скрытое ядро ——— */
   #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
-    background:#eef1f5;z-index:50}
-  #core.show{left:0;top:0;width:100vw;height:calc(100vh - 54px)}
-  #coreBar{display:none;position:fixed;left:0;bottom:0;right:0;z-index:51;
-    background:var(--panel);border-top:1px solid var(--line);
-    padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
-  #coreBar.show{display:flex;gap:8px}
-  #coreBar button{flex:1 1 auto;background:#202834;color:var(--txt);border:1px solid var(--line);
-    border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600}
-  #coreBar button:active{background:#27313d}
+    background:#eef1f5;z-index:1}
 </style>
 </head>
 <body>
 
-<header>
-  <div class="t">МК-61 · оболочка</div>
-  <button id="btnPwr">ВКЛ</button>
-  <button id="btnDiag">Диаг</button>
-  <button id="btnCore">Ядро</button>
-  <button id="btnReload">Обновить</button>
+<header class="topbar">
+  <div class="topbar__title" id="tabTitle">Калькулятор</div>
+  <button class="btn" id="navA" type="button">Ядро</button>
+  <button class="btn" id="navB" type="button">Мои программы</button>
+  <button class="theme-btn" id="themeBtn" type="button" title="Оформление">◐</button>
 </header>
 
-<div id="indWrap"><div id="ind"></div></div>
-<div id="diag">загрузка…</div>
-
-<div class="lbl">Клавиатура</div>
-<div id="keys"></div>
-
-<div class="row">
-  <div class="lbl">Нажатия</div>
-  <button id="btnLogClear" class="mini">Очистить</button>
-</div>
-<div id="log"></div>
-
-<div class="lbl">Программа</div>
-<div id="progWrap">
-  <textarea id="prog" spellcheck="false" autocapitalize="off" autocorrect="off"
-    placeholder="Код программы: 02 04 0E 06 12 50"></textarea>
-  <div id="acts">
-    <button id="btnRead">Прочитать</button>
-    <button id="btnWrite" class="main">Ввести в память</button>
-    <button id="btnClear">Очистить</button>
+<section class="tab show" id="tab-calc">
+  <div class="lcd"><div class="lcd__row" id="indCalc"></div></div>
+  <div id="keys"></div>
+  <div class="btnrow">
+    <button class="btn" id="btnPwr" type="button">ВКЛ</button>
+    <button class="btn" id="btnReload" type="button">Обновить ядро</button>
   </div>
-  <div id="checks"></div>
-</div>
+  <div id="log"></div>
+</section>
 
-<div class="lbl">Регистры и состояние</div>
-<div id="fields"></div>
+<section class="tab" id="tab-core">
+  <div class="lcd"><div class="lcd__row" id="indCore"></div></div>
+
+  <div class="card">
+    <div class="lbl">Регистры</div>
+    <div class="grid5" id="regs"></div>
+    <div class="lbl">Стек</div>
+    <div class="grid5" id="stack"></div>
+    <div class="lbl">Возвраты</div>
+    <div class="grid5" id="rets"></div>
+    <div class="lbl">Счётчик команд</div>
+    <div class="grid5" id="cnt"></div>
+  </div>
+
+  <div id="progWrap">
+    <textarea id="prog" spellcheck="false" autocapitalize="off" autocorrect="off"
+      placeholder="Код программы: 02 04 0E 06 12 50"></textarea>
+  </div>
+  <div class="btnrow">
+    <button class="btn btn--stack" id="btnRead" type="button">Прочитать<br>из памяти</button>
+    <button class="btn btn--stack" id="btnWrite" type="button">Ввести<br>в память</button>
+    <button class="btn btn--stack" id="btnToLib" type="button">В мои<br>программы</button>
+  </div>
+  <div class="status" id="coreStatus"></div>
+</section>
+
+<section class="tab" id="tab-lib">
+  <div id="libList"></div>
+  <div class="btnrow">
+    <button class="btn" id="btnExport" type="button" disabled>Записать в файл</button>
+    <button class="btn" id="btnImport" type="button">Загрузить из файла</button>
+    <input type="file" id="fileIn" accept=".txt,text/plain" style="display:none">
+  </div>
+  <div class="status" id="libStatus">выбрано 0 из 0</div>
+</section>
 
 <iframe id="core" title="ядро эмулятора"></iframe>
-<div id="coreBar"><button id="btnCoreClose">Закрыть ядро</button></div>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <div class="dialog__title" id="dlgTitle"></div>
+    <div id="dlgBody"></div>
+    <div class="dialog__btns" id="dlgBtns"></div>
+  </div>
+</div>
 
 <script>
 (function(){
   'use strict';
 
+  function $(id){ return document.getElementById(id); }
+
+  /* ================= темы ================= */
+  var THEME_SEQ = ['light','dark','beige'];
+  var THEME_ICONS = {light:'◐', dark:'●', beige:'◑'};
+  var THEME_NAMES = {light:'светлая', dark:'тёмная', beige:'бежевая'};
+
+  function applyTheme(t){
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('mk61_theme', t); } catch(e){}
+    var b = $('themeBtn');
+    if (b){ b.textContent = THEME_ICONS[t] || '◐'; b.title = 'Оформление: ' + (THEME_NAMES[t] || t); }
+  }
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+
+  $('themeBtn').addEventListener('click', function(){
+    var cur = document.documentElement.getAttribute('data-theme') || 'light';
+    var i = THEME_SEQ.indexOf(cur);
+    applyTheme(THEME_SEQ[(i + 1) % THEME_SEQ.length]);
+  });
+
+  /* ================= вкладки ================= */
+  var TITLES = {calc:'Калькулятор', core:'Ядро', lib:'Мои программы'};
+  var TAB_KEYS = ['calc','core','lib'];
+
+  function setTab(key){
+    if (!TITLES[key]) key = 'calc';
+    $('tabTitle').textContent = TITLES[key];
+    TAB_KEYS.forEach(function(k){
+      $('tab-' + k).classList.toggle('show', k === key);
+    });
+    var others = TAB_KEYS.filter(function(k){ return k !== key; });
+    var a = $('navA'), b = $('navB');
+    a.textContent = TITLES[others[0]];
+    b.textContent = TITLES[others[1]];
+    a.onclick = function(){ setTab(others[0]); };
+    b.onclick = function(){ setTab(others[1]); };
+    update();
+  }
+
+  /* ================= диалоги ================= */
+  var dlgResolve = null, dlgInput = null;
+
+  function openDialog(opts){
+    return new Promise(function(resolve){
+      dlgResolve = resolve;
+      $('dlgTitle').textContent = opts.title || '';
+      var body = $('dlgBody');
+      body.innerHTML = '';
+      dlgInput = null;
+
+      if (opts.message){
+        var p = document.createElement('div');
+        p.className = 'dlg-msg';
+        p.textContent = opts.message;
+        body.appendChild(p);
+      }
+      if (typeof opts.input === 'string'){
+        var inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'dlg-input';
+        inp.value = opts.input;
+        body.appendChild(inp);
+        dlgInput = inp;
+      }
+
+      var bar = $('dlgBtns');
+      bar.innerHTML = '';
+      (opts.buttons || [{label:'ОК', value:true}]).forEach(function(b){
+        var bt = document.createElement('button');
+        bt.type = 'button';
+        bt.className = 'btn' + (b.primary ? ' btn--primary' : '');
+        bt.textContent = b.label;
+        bt.addEventListener('click', function(){
+          var v = b.value;
+          if (v === '__input__') v = dlgInput ? dlgInput.value.trim() : '';
+          closeDialog(v);
+        });
+        bar.appendChild(bt);
+      });
+
+      $('overlay').classList.add('show');
+      if (dlgInput) setTimeout(function(){ try{ dlgInput.focus(); }catch(e){} }, 80);
+    });
+  }
+
+  function closeDialog(v){
+    $('overlay').classList.remove('show');
+    var r = dlgResolve;
+    dlgResolve = null;
+    dlgInput = null;
+    if (r) r(v);
+  }
+
+  function askText(title, message, value){
+    return openDialog({title:title, message:message, input:value || '', buttons:[
+      {label:'Отмена', value:null},
+      {label:'Сохранить', value:'__input__', primary:true}
+    ]});
+  }
+  function askChoice(title, message, buttons){
+    return openDialog({title:title, message:message, buttons:buttons});
+  }
+
+  /* ================= ядро: загрузка ================= */
   var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
   var SRC = [
     {url:'./МК-61.html?v=2', name:'компактный'},
@@ -145,42 +321,7 @@
   ];
   var KEY = 'mk61_core_html_v4';
 
-  /* Оформление ядра внутри оболочки.
-
-     Разметка ядра (по файлу МК-61.html):
-
-       #Таблица_регистров > table > tbody
-         tr1: td1 «Регистры:» | td2 «Стек:» | td3 «Возвраты:» | td4 «Состояние:»
-         tr2: td1 (Р0…Р14) | td2 (С_4…С_0) | td3 (В_4…В_0) | td4 (кнопки)
-         tr3: td1 colspan2 (Счётчик команд, id=СК)
-
-     Целевой вид:
-
-       ┌──────────────────────────────────────┐
-       │ РЕГИСТРЫ 0:[  ] 7:[  ]  ┌──────────┐ │
-       │          1:[  ] 8:[  ]  │Прочитать │ │
-       │          2:[  ] 9:[  ]  │ Ввести   │ │
-       │          3:[  ] A:[  ]  │  Стоп    │ │
-       │          4:[  ] B:[  ]  └──────────┘ │
-       │          5:[  ] C:[  ]               │
-       │          6:[  ] D:[  ]   СЧЁТЧИК     │
-       │                 E:[  ]   [   ]       │
-       │ СТЕК      ВОЗВРАТЫ                   │
-       │ T:[  ]    В4:[  ]                    │
-       │ Z:[  ]    В3:[  ]                    │
-       │ Y:[  ]    В2:[  ]                    │
-       │ X:[  ]    В1:[  ]                    │
-       │ X1:[ ]    В0:[  ]                    │
-       └──────────────────────────────────────┘
-
-     Как сделано: tbody — CSS Grid из трёх колонок (1fr 1fr 88px),
-     tr — display:contents, каждому td заданы grid-column и grid-row.
-     Кнопки состояния стоят в правой колонке первой строки — рядом
-     с регистрами, а счётчик команд занял их прежнее место.
-     Вложенные таблицы регистров/стека/возвратов НЕ трогаем — они
-     держат ровную сетку «подпись | поле». */
   var CORE_CSS = [
-    /* ——— база: светлая бумага ——— */
     'html{overflow:auto!important;height:auto!important;background:#eef1f5!important}',
     'body{margin:0!important;padding:4px 6px 6px!important;background:#eef1f5!important;' +
       'color:#1a1d21!important;overflow:auto!important;font-size:11px!important;' +
@@ -188,8 +329,6 @@
     '#_МК-61{display:none!important}',
     'body>div:not(#_МК-61){display:block!important;width:auto!important;height:auto!important}',
     '#каретка,#верхняя_часть,.прозр_кнопка,.прозр_перекл,.перекл{display:none!important}',
-
-    /* ——— 1. индикатор: только знакоместа, без фотографии корпуса ——— */
     '#Калькулятор{display:block!important;width:auto!important;height:auto!important;' +
       'min-height:0!important;padding:3px 5px!important;margin:0 0 4px!important;' +
       'background:#e3ede4!important;border:1px solid #cfdcd2!important;' +
@@ -205,22 +344,15 @@
       'margin:0 1px!important;image-rendering:pixelated!important;' +
       'vertical-align:middle!important}',
     '#Калькулятор img[data-название^="Запятая_"]{display:none!important}',
-
-    /* ——— общая таблица ядра → просто блок ——— */
     '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;' +
       'margin:0!important;border:0!important;background:none!important}',
     '#Общая_таблица>tbody{display:block!important;width:100%!important}',
     '#Общая_таблица>tbody>tr{display:block!important;width:100%!important}',
     '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;' +
       'height:auto!important;border:0!important;padding:0!important;text-align:left!important}',
-
-    /* ——— карточка ——— */
     '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 5px!important;' +
       'padding:6px 7px!important;box-sizing:border-box!important;background:#ffffff!important;' +
-      'border:1px solid #d3dae3!important;border-radius:10px!important;' +
-      'box-shadow:0 1px 0 rgba(20,30,45,.04)!important}',
-
-    /* ——— внешняя таблица: tbody = GRID 3 колонки, строки растворяются ——— */
+      'border:1px solid #d3dae3!important;border-radius:10px!important}',
     '#Таблица_регистров>table{display:block!important;width:100%!important;' +
       'border-collapse:collapse!important;border:0!important;margin:0!important}',
     '#Таблица_регистров>table>tbody{display:grid!important;' +
@@ -231,16 +363,9 @@
     '#Таблица_регистров>table>tbody>tr>td{display:block!important;border:0!important;' +
       'padding:0!important;text-align:left!important;box-sizing:border-box!important;' +
       'float:none!important;min-width:0!important;width:auto!important;margin:0!important}',
-
-    /* шапку «Регистры:/Стек:/Возвраты:/Состояние:» убираем — подписи дадим сами */
     '#Таблица_регистров>table>tbody>tr:nth-child(1){display:none!important}',
-
-    /* 1) РЕГИСТРЫ — строка 1, первые две колонки */
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1){' +
       'grid-column:1 / 3!important;grid-row:1!important}',
-
-    /* 2) КНОПКИ Прочитать/Ввести/Стоп — строка 1, правая колонка,
-          выстроены столбиком у самого верха, рядом с регистрами */
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4){' +
       'grid-column:3!important;grid-row:1!important;display:flex!important;' +
       'flex-direction:column!important;justify-content:flex-start!important;gap:4px!important;' +
@@ -250,79 +375,37 @@
       'flex:0 0 auto!important;width:100%!important;min-width:0!important;' +
       'height:24px!important;margin:0!important;padding:0 2px!important;' +
       'border-radius:6px!important;font-size:10px!important}',
-
-    /* 3) СТЕК — строка 2, первая колонка */
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2){' +
       'grid-column:1!important;grid-row:2!important}',
-
-    /* 4) ВОЗВРАТЫ — строка 2, вторая колонка */
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3){' +
       'grid-column:2!important;grid-row:2!important;' +
       'padding:0 0 0 8px!important;border-left:1px dashed #dde3ea!important}',
-
-    /* 5) СЧЁТЧИК КОМАНД — строка 2, правая колонка: встал на место кнопок */
     '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1){' +
       'grid-column:3!important;grid-row:2!important;' +
       'padding:0 0 0 6px!important;border-left:1px dashed #dde3ea!important;' +
       'font-size:0!important;align-self:start!important;margin:0!important}',
-    '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1)::before{' +
-      'content:"Счётчик";display:block!important;font-size:8.5px!important;' +
-      'font-weight:700!important;letter-spacing:.4px!important;color:#43505d!important;' +
-      'text-transform:uppercase!important;margin:0 0 2px!important;line-height:1.1!important}',
     '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1) input[type="text"]{' +
       'width:100%!important;max-width:100%!important;height:20px!important;' +
       'font-size:12px!important}',
-
-    /* ——— подписи групп вместо убранной шапки ——— */
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1)::before{' +
-      'content:"Регистры";display:block!important;font-size:9.5px!important;' +
-      'font-weight:700!important;letter-spacing:.6px!important;color:#43505d!important;' +
-      'text-transform:uppercase!important;margin:0 0 3px!important}',
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2)::before{' +
-      'content:"Стек";display:block!important;font-size:9.5px!important;' +
-      'font-weight:700!important;letter-spacing:.6px!important;color:#43505d!important;' +
-      'text-transform:uppercase!important;margin:0 0 3px!important}',
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3)::before{' +
-      'content:"Возвраты";display:block!important;font-size:9.5px!important;' +
-      'font-weight:700!important;letter-spacing:.6px!important;color:#43505d!important;' +
-      'text-transform:uppercase!important;margin:0 0 3px!important}',
-
-    /* ——— вложенные таблицы: ровная сетка «подпись | поле» ——— */
     '#Таблица_регистров table{border-collapse:collapse!important;border:0!important;' +
       'margin:0!important;width:auto!important}',
     '#Таблица_регистров table td{border:0!important;padding:0 3px 1px 0!important;' +
       'text-align:left!important;font-size:10px!important;color:#2a3138!important;' +
       'vertical-align:middle!important;white-space:nowrap!important;line-height:1.05!important}',
-
-    /* регистры: вторая пара колонок (7…E) ближе к первой (0…6) */
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1) table td:nth-child(3){' +
-      'padding-left:12px!important}',
-
-    /* ——— поля: все одной длины и ширины ——— */
     '#Таблица_регистров input[type="text"]{width:64px!important;max-width:64px!important;' +
       'height:18px!important;font-size:11px!important;padding:0 3px!important;' +
       'border-radius:4px!important;background:#fbfdfb!important;color:#0b6b3a!important;' +
       'border:1px solid #c8d1da!important;font-family:"Courier New",monospace!important;' +
       'font-weight:700!important;box-sizing:border-box!important}',
-
-    '.бел_т{font-size:10.5px!important;color:#43505d!important;font-weight:700!important}',
-    'td{font-size:10.5px!important;color:#2a3138!important}',
-    'span{font-size:10.5px!important;color:#2a3138!important}',
-
-    /* ——— поле кода программы ——— */
     '#Код{display:block!important;width:auto!important;height:110px!important;' +
       'margin:0 0 5px!important;padding:5px 7px!important;box-sizing:border-box!important;' +
       'font-size:11px!important;line-height:1.45!important;background:#ffffff!important;' +
       'color:#14181d!important;border:1px solid #bcc5d0!important;border-radius:8px!important;' +
       'font-family:"Courier New",monospace!important;overflow:auto!important;' +
       'white-space:pre-wrap!important}',
-    '#Код span{font-size:11px!important;color:#14181d!important}',
-
-    /* ——— кнопки и мелочи ——— */
     'input[type="button"],button{font-size:10.5px!important;padding:3px 8px!important;' +
       'border-radius:6px!important;margin:0 3px 0 0!important;line-height:1.35!important;' +
       'background:#e6ecf3!important;color:#14181d!important;border:1px solid #bcc5d0!important}',
-    'input[type="button"]:active,button:active{background:#d3dbe5!important}',
     'input[type="text"]{background:#ffffff!important;color:#14181d!important;' +
       'border:1px solid #bcc5d0!important}',
     'input[type="checkbox"],input[type="radio"]{margin:0 3px 0 0!important;' +
@@ -330,105 +413,30 @@
     'label{font-size:10.5px!important;color:#3d4854!important;margin:0 6px 0 0!important}'
   ].join('');
 
-  var frame = document.getElementById('core');
-  var diag  = document.getElementById('diag');
-  var indEl = document.getElementById('ind');
-  var keysEl= document.getElementById('keys');
-  var fieldsEl = document.getElementById('fields');
-  var logEl = document.getElementById('log');
-  var progEl= document.getElementById('prog');
-  var checkEl = document.getElementById('checks');
-
-  var win = null, doc = null, root = null, ready = false, presses = 0, srcName = '';
-  var diagUser = false;
-
-  var KEYS = [
-    {x:11,y:9, t:'F',    cls:'f'},
-    {x:7, y:9, t:'→',    s:'x<0', cls:'fn'},
-    {x:9, y:9, t:'←',    s:'x=0', cls:'fn'},
-    {x:4, y:9, t:'В/О',  s:'x≥0', cls:'fn'},
-    {x:2, y:9, t:'С/П',  s:'x≠0', cls:'fn'},
-
-    {x:10,y:9, t:'K',    cls:'k'},
-    {x:8, y:9, t:'П→X',  s:'L0',  cls:'fn'},
-    {x:6, y:9, t:'X→П',  s:'L1',  cls:'fn'},
-    {x:3, y:9, t:'БП',   s:'L2',  cls:'fn'},
-    {x:5, y:9, t:'ПП',   s:'L3',  cls:'fn'},
-
-    {x:9, y:1, t:'7',    s:'sin'},
-    {x:10,y:1, t:'8',    s:'cos'},
-    {x:11,y:1, t:'9',    s:'tg'},
-    {x:3, y:8, t:'−',    s:'√'},
-    {x:5, y:8, t:'÷',    s:'1/x'},
-
-    {x:6, y:1, t:'4',    s:'sin⁻¹'},
-    {x:7, y:1, t:'5',    s:'cos⁻¹'},
-    {x:8, y:1, t:'6',    s:'tg⁻¹'},
-    {x:2, y:8, t:'+',    s:'π'},
-    {x:4, y:8, t:'×',    s:'x²'},
-
-    {x:3, y:1, t:'1',    s:'eˣ'},
-    {x:4, y:1, t:'2',    s:'lg'},
-    {x:5, y:1, t:'3',    s:'ln'},
-    {x:6, y:8, t:'↔',    s:'xʸ'},
-    {x:11,y:8, t:'В↑',   s:'Вx'},
-
-    {x:2, y:1, t:'0',    s:'10ˣ'},
-    {x:7, y:8, t:',',    s:''},
-    {x:8, y:8, t:'/−/',  s:'АВТ'},
-    {x:9, y:8, t:'ВП',   s:'ПРГ'},
-    {x:10,y:8, t:'Cx',   cls:'cx'}
-  ];
-
+  var frame = $('core');
+  var win = null, doc = null, root = null, ready = false;
+  var presses = 0, srcName = '';
   var pressLog = [];
 
-  function buildKeys(){
-    var frag = document.createDocumentFragment();
-    KEYS.forEach(function(k){
-      var b = document.createElement('button');
-      b.className = 'k' + (k.cls ? ' ' + k.cls : '');
-      b.type = 'button';
-      if (k.s) { var s = document.createElement('span'); s.className='s'; s.textContent=k.s; b.appendChild(s); }
-      b.appendChild(document.createTextNode(k.t));
-      b.addEventListener('click', function(){
-        press(k.x, k.y, k.t + (k.s ? '/' + k.s : ''));
-      });
-      frag.appendChild(b);
-    });
-    keysEl.appendChild(frag);
-  }
+  /* ================= индикатор ================= */
+  var MARKS = {10:'−', 11:'E', 12:'L', 13:'C', 14:' '};
+  var _digits = null, _map = null, _comma = null;
 
-  function renderLog(){
-    logEl.innerHTML = '';
-    var from = Math.max(0, pressLog.length - 16);
-    for (var i=from;i<pressLog.length;i++){
-      var s = document.createElement('span');
-      s.className = 'chip';
-      s.textContent = pressLog[i];
-      logEl.appendChild(s);
-    }
-  }
+  function coreEval(expr){ try { return win.eval(expr); } catch(e){ return undefined; } }
 
-  function coreEval(expr){
-    try { return win.eval(expr); } catch(e){ return undefined; }
+  function vis(el){
+    if (!el) return false;
+    try { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+    catch(e){ return false; }
   }
-  function coreCall(fn){
-    try {
-      if (win && typeof win[fn] === 'function') { win[fn](); return true; }
-    } catch(e){}
-    return false;
-  }
-
-  var _digits = null, _digitsHow = '', _comma = null, _map = null;
 
   function digits(){
     if (_digits) return _digits;
     var d = null;
     try { d = win && win.Цифры; } catch(e){}
-    if (Array.isArray(d) && d.length) { _digits = d; _digitsHow = 'win'; return d; }
+    if (Array.isArray(d) && d.length) { _digits = d; return d; }
     d = coreEval('typeof Цифры !== "undefined" ? Цифры : null');
-    if (Array.isArray(d) && d.length) { _digits = d; _digitsHow = 'eval'; return d; }
-    _digitsHow = 'нет';
+    if (Array.isArray(d) && d.length) { _digits = d; return d; }
     return null;
   }
 
@@ -448,18 +456,10 @@
 
   function commaPic(){
     if (_comma) return _comma;
-    try { if (typeof win.Картинка_Запятая === 'string') { _comma = win.Картинка_Запятая; return _comma; } } catch(e){}
+    try { if (typeof win.Картинка_Запятая === 'string'){ _comma = win.Картинка_Запятая; return _comma; } } catch(e){}
     var c = coreEval('typeof Картинка_Запятая !== "undefined" ? Картинка_Запятая : null');
-    if (typeof c === 'string') { _comma = c; return c; }
+    if (typeof c === 'string'){ _comma = c; return c; }
     return null;
-  }
-
-  function vis(el){
-    if (!el) return false;
-    try {
-      var r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    } catch(e){ return false; }
   }
 
   function findRoot(){
@@ -514,6 +514,16 @@
     return null;
   }
 
+  function srcOf(el){ return (el && (el.getAttribute('src') || el.src)) || ''; }
+
+  function fire(el, types){
+    if (!el) return;
+    for (var i=0;i<types.length;i++){
+      try { el.dispatchEvent(new win.MouseEvent(types[i], {bubbles:true, cancelable:true, view:win})); }
+      catch(e){ try { el.click(); } catch(_){} }
+    }
+  }
+
   function corePress(x, y){
     try {
       if (win && typeof win.Нажатие_кнопки === 'function'){ win.Нажатие_кнопки(x, y); return true; }
@@ -521,17 +531,9 @@
     return false;
   }
 
-  function srcOf(el){ return (el && (el.getAttribute('src') || el.src)) || ''; }
-
-  function fire(el, types){
-    if (!el) return;
-    for (var i=0;i<types.length;i++){
-      try {
-        el.dispatchEvent(new win.MouseEvent(types[i], {bubbles:true, cancelable:true, view:win}));
-      } catch(e){
-        try { el.click(); } catch(_){}
-      }
-    }
+  function coreCall(fn){
+    try { if (win && typeof win[fn] === 'function'){ win[fn](); return true; } } catch(e){}
+    return false;
   }
 
   function press(x, y, label){
@@ -549,8 +551,6 @@
     setTimeout(update, 40);
     setTimeout(update, 220);
   }
-
-  var MARKS = {10:'−', 11:'E', 12:'L', 13:'C', 14:' '};
 
   function collectZnamesta(){
     var sc = scopes();
@@ -635,90 +635,99 @@
     return {ch:'8', lit:false};
   }
 
-  function renderInd(cells){
-    if (indEl.childNodes.length !== cells.length){
-      indEl.innerHTML = '';
+  function renderIndInto(box, cells){
+    if (!box) return;
+    if (box.childNodes.length !== cells.length){
+      box.innerHTML = '';
       for (var i=0;i<cells.length;i++){
         var d = document.createElement('div');
         d.className = 'dg';
         d.innerHTML = '8<i class="off">,</i>';
-        indEl.appendChild(d);
+        box.appendChild(d);
       }
     }
     for (var j=0;j<cells.length;j++){
-      var el = indEl.childNodes[j];
+      var el = box.childNodes[j];
       if (!el) continue;
       var sym = symOf(cells[j]);
       el.className = 'dg' + (sym.lit ? ' on' : '');
-      el.firstChild.nodeValue = sym.ch || ' ';
-      el.lastChild.className = cells[j].comma ? '' : 'off';
-    }
-  }
-
-  var fieldEls = [];
-
-  function collectFields(){
-    if (!doc) return [];
-    var out = [];
-    var all = doc.querySelectorAll('input');
-    for (var i=0;i<all.length;i++){
-      var el = all[i];
-      var t = (el.getAttribute('type') || 'text').toLowerCase();
-      if (t !== 'text' && t !== 'number') continue;
-      if (root && root.contains(el)) continue;
-      if (!vis(el)) continue;
-      out.push(el);
-    }
-    return out;
-  }
-
-  function labelOf(el){
-    var p = el.parentElement;
-    for (var s=0;s<4 && p;s++){
-      var t = (p.textContent || '').replace(/\s+/g,' ').trim();
-      if (t && t.length <= 14) return t;
-      p = p.parentElement;
-    }
-    return el.id || el.name || '';
-  }
-
-  function renderFields(){
-    var els = collectFields();
-    if (els.length !== fieldEls.length){
-      fieldEls = els;
-      fieldsEl.innerHTML = '';
-      var f = document.createDocumentFragment();
-      for (var i=0;i<els.length;i++){
-        var d = document.createElement('div');
-        d.className = 'rg';
-        var b = document.createElement('b');
-        b.textContent = labelOf(els[i]) || ('#' + (i + 1));
-        var sp = document.createElement('span');
-        sp.textContent = '—';
-        d.appendChild(b); d.appendChild(sp);
-        f.appendChild(d);
+      if (el.firstChild) el.firstChild.nodeValue = sym.ch || ' ';
+      if (el.lastChild && el.lastChild.className !== undefined){
+        el.lastChild.className = cells[j].comma ? '' : 'off';
       }
-      fieldsEl.appendChild(f);
-    }
-    for (var j=0;j<fieldEls.length;j++){
-      var box = fieldsEl.children[j];
-      if (!box) continue;
-      var v = fieldEls[j].value;
-      box.lastChild.textContent = (v === '' || v == null) ? '—' : String(v);
     }
   }
 
-  function coreField(){
+  /* ================= регистры ядра ================= */
+  var REG_L = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E'];
+  var ST_L  = ['X','Y','Z','T','X1'];
+  var RET_L = ['В0','В1','В2','В3','В4'];
+
+  function inputsOf(td){
+    if (!td) return [];
+    return Array.prototype.slice.call(td.querySelectorAll('input[type="text"], input:not([type])'));
+  }
+
+  function readCoreState(){
     if (!doc) return null;
-    var ts = doc.querySelectorAll('textarea');
-    for (var i=0;i<ts.length;i++) if (vis(ts[i])) return ts[i];
-    if (ts.length) return ts[0];
-    var cd = doc.getElementById('Код');
-    if (cd) return cd;
-    var any = doc.querySelector('[contenteditable="true"], [contenteditable=""]');
-    return any || null;
+    var box = doc.getElementById('Таблица_регистров');
+    if (!box) return null;
+    var tb = box.querySelector('table');
+    if (!tb || !tb.tBodies || !tb.tBodies[0]) return null;
+    var rows = tb.tBodies[0].rows;
+    var r1 = rows[1], r2 = rows[2];
+    if (!r1 || !r1.cells || r1.cells.length < 3) return null;
+    var c = r1.cells;
+    return {
+      regs: inputsOf(c[0]),
+      stack: inputsOf(c[1]),
+      rets: inputsOf(c[2]),
+      cnt: r2 && r2.cells ? inputsOf(r2.cells[0]) : []
+    };
   }
 
+  function fillGrid(box, arr, labels){
+    if (!box) return;
+    if (box.childNodes.length !== arr.length){
+      box.innerHTML = '';
+      for (var i=0;i<arr.length;i++){
+        var d = document.createElement('div');
+        d.className = 'cell';
+        var b = document.createElement('b');
+        b.textContent = labels[i] || ('#' + (i + 1));
+        var s = document.createElement('span');
+        s.textContent = '—';
+        d.appendChild(b);
+        d.appendChild(s);
+        box.appendChild(d);
+      }
+    }
+    for (var j=0;j<arr.length;j++){
+      var cell = box.childNodes[j];
+      if (!cell) continue;
+      var span = cell.querySelector('span');
+      if (!span) continue;
+      var v = arr[j].value;
+      span.textContent = (v === '' || v == null) ? '—' : String(v);
+    }
+  }
+
+  function renderRegs(){
+    var st = readCoreState();
+    if (!st){
+      fillGrid($('regs'), [], []);
+      fillGrid($('stack'), [], []);
+      fillGrid($('rets'), [], []);
+      fillGrid($('cnt'), [], []);
+      return;
+    }
+    fillGrid($('regs'), st.regs, REG_L);
+    fillGrid($('stack'), st.stack, ST_L);
+    fillGrid($('rets'), st.rets, RET_L);
+    fillGrid($('cnt'), st.cnt, ['СК']);
+  }
+
+  /* ================= поле кода ядра ================= */
   function isField(el){ return !!el && el.tagName !== 'DIV' && ('value' in el); }
 
   function coreGetText(el){
@@ -738,81 +747,398 @@
     return true;
   }
 
+  function coreField(){
+    if (!doc) return null;
+    var ts = doc.querySelectorAll('textarea');
+    for (var i=0;i<ts.length;i++) if (vis(ts[i])) return ts[i];
+    if (ts.length) return ts[0];
+    var cd = doc.getElementById('Код');
+    if (cd) return cd;
+    return doc.querySelector('[contenteditable="true"], [contenteditable=""]') || null;
+  }
+
   function coreClickByText(text){
     if (!doc) return false;
     var all = doc.querySelectorAll('input[type=button],button,input[type=submit]');
     for (var i=0;i<all.length;i++){
       var el = all[i];
       var v = (el.value || el.textContent || '').replace(/\s+/g,' ').trim();
-      if (v === text && vis(el)){
-        fire(el, ['mousedown','mouseup','click']);
-        return true;
-      }
+      if (v === text && vis(el)){ fire(el, ['mousedown','mouseup','click']); return true; }
     }
     return false;
   }
 
-  document.getElementById('btnRead').addEventListener('click', function(){
-    if (!coreClickByText('Прочитать из памяти')){ return; }
-    setTimeout(function(){
-      var f = coreField();
-      if (f) progEl.value = coreGetText(f);
-      update();
-    }, 220);
-  });
+  /* ================= библиотека программ ================= */
+  var LIB_KEY = 'mk61_programs_v1';
+  var programs = [];
+  var selected = {};
 
-  document.getElementById('btnWrite').addEventListener('click', function(){
-    var f = coreField();
-    if (!f) { showDiag('поле кода в ядре не найдено'); return; }
-    coreSetText(f, progEl.value);
-    coreClickByText('Ввести в память');
-    setTimeout(update, 260);
-  });
-
-  document.getElementById('btnClear').addEventListener('click', function(){
-    progEl.value = '';
-  });
-
-  document.getElementById('btnLogClear').addEventListener('click', function(){
-    pressLog.length = 0;
-    renderLog();
-  });
-
-  function coreChecks(){
-    if (!doc) return [];
-    var out = [], all = doc.querySelectorAll('input[type=checkbox]');
-    for (var i=0;i<all.length;i++) if (vis(all[i])) out.push(all[i]);
-    return out;
+  function loadLib(){
+    try {
+      var raw = localStorage.getItem(LIB_KEY);
+      var a = raw ? JSON.parse(raw) : [];
+      programs = Array.isArray(a) ? a : [];
+    } catch(e){ programs = []; }
+  }
+  function saveLib(){
+    try { localStorage.setItem(LIB_KEY, JSON.stringify(programs)); } catch(e){}
   }
 
-  function renderChecks(){
-    var cs = coreChecks();
-    if (checkEl.children.length === cs.length) return;
-    checkEl.innerHTML = '';
-    for (var i=0;i<cs.length;i++){
-      var lab = document.createElement('label');
-      lab.className = 'chk';
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+
+  function stamp(d){
+    d = d || new Date();
+    return '' + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) +
+      '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+
+  function uniqueId(base){
+    var used = {};
+    programs.forEach(function(p){ used[p.id] = 1; });
+    var stem = base || stamp();
+    if (!used[stem]) return stem;
+    var n = 2;
+    while (used[stem + '-' + n]) n++;
+    return stem + '-' + n;
+  }
+
+  function stepsOf(code){
+    var parts = String(code || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length;
+  }
+  function stepsWord(n){
+    var a = n % 10, b = n % 100;
+    if (b >= 11 && b <= 14) return n + ' шагов';
+    if (a === 1) return n + ' шаг';
+    if (a >= 2 && a <= 4) return n + ' шага';
+    return n + ' шагов';
+  }
+
+  function defaultName(){
+    var d = new Date();
+    return 'Программа ' + pad2(d.getDate()) + '.' + pad2(d.getMonth()+1) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function selectedList(){
+    return programs.filter(function(p){ return selected[p.id]; });
+  }
+
+  function updateLibStatus(msg){
+    var sel = selectedList().length;
+    $('libStatus').textContent = msg ||
+      ('выбрано ' + sel + ' из ' + programs.length);
+    $('btnExport').disabled = sel === 0;
+  }
+
+  function renderLib(){
+    var list = $('libList');
+    list.innerHTML = '';
+
+    if (!programs.length){
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'Программ пока нет. Наберите код на вкладке «Ядро» и нажмите «В мои программы».';
+      list.appendChild(e);
+      updateLibStatus();
+      return;
+    }
+
+    programs.forEach(function(p){
+      var card = document.createElement('div');
+      card.className = 'pcard';
+
+      var top = document.createElement('div');
+      top.className = 'pcard__top';
+
       var cb = document.createElement('input');
       cb.type = 'checkbox';
-      cb.checked = cs[i].checked;
-      cb.setAttribute('data-i', i);
-      cb.addEventListener('change', function(ev){
-        var idx = +ev.target.getAttribute('data-i');
-        var arr = coreChecks();
-        if (arr[idx]) {
-          arr[idx].checked = ev.target.checked;
-          try { arr[idx].dispatchEvent(new win.Event('change', {bubbles:true})); } catch(e){}
-        }
+      cb.className = 'pcard__cb';
+      cb.checked = !!selected[p.id];
+      cb.addEventListener('change', function(){
+        if (cb.checked) selected[p.id] = 1;
+        else delete selected[p.id];
+        updateLibStatus();
       });
-      lab.appendChild(cb);
-      lab.appendChild(document.createTextNode(labelOf(cs[i]) || ('Настройка ' + (i + 1))));
-      checkEl.appendChild(lab);
+
+      var name = document.createElement('div');
+      name.className = 'pcard__name';
+      name.textContent = p.name || 'Без имени';
+
+      var meta = document.createElement('div');
+      meta.className = 'pcard__meta';
+      meta.textContent = stepsWord(stepsOf(p.code));
+
+      top.appendChild(cb);
+      top.appendChild(name);
+      top.appendChild(meta);
+
+      var code = document.createElement('div');
+      code.className = 'pcard__code';
+      code.textContent = p.code || '—';
+
+      var acts = document.createElement('div');
+      acts.className = 'pcard__acts';
+
+      var bEdit = document.createElement('button');
+      bEdit.type = 'button';
+      bEdit.className = 'btn btn--mini';
+      bEdit.textContent = 'В редактор';
+      bEdit.addEventListener('click', function(){
+        $('prog').value = p.code || '';
+        setTab('core');
+        setCoreStatus('Код программы «' + (p.name || 'Без имени') + '» в поле');
+      });
+
+      var bName = document.createElement('button');
+      bName.type = 'button';
+      bName.className = 'btn btn--mini';
+      bName.textContent = 'Имя';
+      bName.addEventListener('click', function(){
+        askText('Переименовать', 'Новое имя программы', p.name || '').then(function(v){
+          if (v === null) return;
+          p.name = v || p.name;
+          saveLib(); renderLib();
+        });
+      });
+
+      var bDel = document.createElement('button');
+      bDel.type = 'button';
+      bDel.className = 'btn btn--mini';
+      bDel.textContent = 'Удалить';
+      bDel.addEventListener('click', function(){
+        askChoice('Удалить программу?',
+          '«' + (p.name || 'Без имени') + '» будет удалена из библиотеки.',
+          [{label:'Отмена', value:false}, {label:'Удалить', value:true, primary:true}]
+        ).then(function(ok){
+          if (!ok) return;
+          programs = programs.filter(function(x){ return x !== p; });
+          delete selected[p.id];
+          saveLib(); renderLib();
+        });
+      });
+
+      acts.appendChild(bEdit);
+      acts.appendChild(bName);
+      acts.appendChild(bDel);
+
+      card.appendChild(top);
+      card.appendChild(code);
+      card.appendChild(acts);
+      list.appendChild(card);
+    });
+
+    var ids = {};
+    programs.forEach(function(p){ ids[p.id] = 1; });
+    Object.keys(selected).forEach(function(id){ if (!ids[id]) delete selected[id]; });
+
+    updateLibStatus();
+  }
+
+  /* ================= экспорт / импорт ================= */
+  function exportSelected(){
+    var sel = selectedList();
+    if (!sel.length) return;
+
+    var def = 'mk61-programs-' + stamp().slice(0, 8) + '.txt';
+    askText('Записать в файл',
+      'Уйдёт программ: ' + sel.length + '. Имя файла можно изменить.',
+      def
+    ).then(function(fname){
+      if (fname === null) return;
+      fname = (fname || def).trim() || def;
+      if (!/\.txt$/i.test(fname)) fname += '.txt';
+
+      var text = '#MK61-PROGRAMS v1\n';
+      sel.forEach(function(p){
+        text += '=== ' + p.id + '\n';
+        text += 'name: ' + (p.name || 'Без имени') + '\n';
+        text += 'code: ' + String(p.code || '').replace(/\s+/g, ' ').trim() + '\n';
+      });
+
+      var blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function(){
+        URL.revokeObjectURL(url);
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 1500);
+
+      updateLibStatus('Записано программ: ' + sel.length + ' → ' + fname);
+    });
+  }
+
+  function parseLib(text){
+    var out = [], cur = null, m;
+    String(text || '').split(/\r?\n/).forEach(function(line){
+      if ((m = /^===\s*(\S+)\s*$/.exec(line))){ cur = {id:m[1], name:'', code:''}; out.push(cur); return; }
+      if (!cur) return;
+      if ((m = /^name:\s*(.*)$/.exec(line))){ cur.name = m[1]; return; }
+      if ((m = /^code:\s*(.*)$/.exec(line))){ cur.code = m[1]; return; }
+    });
+    return out.filter(function(p){ return p.code || p.name; });
+  }
+
+  function importText(text){
+    var parsed = parseLib(text);
+    if (!parsed.length){
+      updateLibStatus('В файле не нашлось программ нужного формата');
+      return;
+    }
+
+    var byId = {};
+    programs.forEach(function(p){ byId[p.id] = 1; });
+    var dups = parsed.filter(function(p){ return byId[p.id]; });
+
+    function addAll(skipDups, dupName){
+      var added = 0;
+      parsed.forEach(function(p){
+        var isDup = !!byId[p.id];
+        if (isDup && skipDups) return;
+        var nm = p.name || 'Без имени';
+        if (isDup && dupName) nm = dupName(nm);
+        programs.push({
+          id: uniqueId(isDup ? p.id : null),
+          name: nm,
+          code: String(p.code || '').replace(/\s+/g, ' ').trim(),
+          created: Date.now()
+        });
+        added++;
+      });
+      saveLib();
+      renderLib();
+      updateLibStatus('Добавлено: ' + added + ' из ' + parsed.length);
+    }
+
+    if (dups.length){
+      askChoice('Совпадение по ID',
+        'В библиотеке уже ' + (dups.length === 1 ? 'есть такая программа' : 'есть ' + dups.length + ' программ') +
+        ' с такими же ID. Что делать с ними?',
+        [{label:'Пропустить', value:'skip'}, {label:'Добавить копии', value:'add', primary:true}]
+      ).then(function(ans){
+        if (ans === null) return;
+
+        if (ans === 'skip'){ addAll(true, null); return; }
+
+        if (dups.length === 1){
+          var only = dups[0];
+          askText('Имя копии', 'Программа с этим ID уже есть. Как назвать добавляемую копию?',
+            (only.name || 'Без имени') + ' (копия)'
+          ).then(function(nn){
+            if (nn === null) return;
+            programs.push({
+              id: uniqueId(only.id),
+              name: nn || (only.name + ' (копия)'),
+              code: String(only.code || '').replace(/\s+/g, ' ').trim(),
+              created: Date.now()
+            });
+            var rest = parsed.filter(function(p){ return p !== only; });
+            var added = 1;
+            rest.forEach(function(p){
+              var isDup = !!byId[p.id];
+              if (isDup) return;
+              programs.push({
+                id: uniqueId(p.id),
+                name: p.name || 'Без имени',
+                code: String(p.code || '').replace(/\s+/g, ' ').trim(),
+                created: Date.now()
+              });
+              added++;
+            });
+            saveLib(); renderLib();
+            updateLibStatus('Добавлено: ' + added + ' из ' + parsed.length);
+          });
+          return;
+        }
+
+        addAll(false, function(nm){ return nm + ' (копия)'; });
+      });
+      return;
+    }
+
+    addAll(false, null);
+  }
+
+  /* ================= клавиатура ================= */
+  var KEYS = [
+    {x:11,y:9, t:'F',    cls:'f'},
+    {x:7, y:9, t:'→',    s:'x<0', cls:'fn'},
+    {x:9, y:9, t:'←',    s:'x=0', cls:'fn'},
+    {x:4, y:9, t:'В/О',  s:'x≥0', cls:'fn'},
+    {x:2, y:9, t:'С/П',  s:'x≠0', cls:'fn'},
+
+    {x:10,y:9, t:'K',    cls:'k'},
+    {x:8, y:9, t:'П→X',  s:'L0',  cls:'fn'},
+    {x:6, y:9, t:'X→П',  s:'L1',  cls:'fn'},
+    {x:3, y:9, t:'БП',   s:'L2',  cls:'fn'},
+    {x:5, y:9, t:'ПП',   s:'L3',  cls:'fn'},
+
+    {x:9, y:1, t:'7',    s:'sin'},
+    {x:10,y:1, t:'8',    s:'cos'},
+    {x:11,y:1, t:'9',    s:'tg'},
+    {x:3, y:8, t:'−',    s:'√'},
+    {x:5, y:8, t:'÷',    s:'1/x'},
+
+    {x:6, y:1, t:'4',    s:'sin⁻¹'},
+    {x:7, y:1, t:'5',    s:'cos⁻¹'},
+    {x:8, y:1, t:'6',    s:'tg⁻¹'},
+    {x:2, y:8, t:'+',    s:'π'},
+    {x:4, y:8, t:'×',    s:'x²'},
+
+    {x:3, y:1, t:'1',    s:'eˣ'},
+    {x:4, y:1, t:'2',    s:'lg'},
+    {x:5, y:1, t:'3',    s:'ln'},
+    {x:6, y:8, t:'↔',    s:'xʸ'},
+    {x:11,y:8, t:'В↑',   s:'Вx'},
+
+    {x:2, y:1, t:'0',    s:'10ˣ'},
+    {x:7, y:8, t:',',    s:''},
+    {x:8, y:8, t:'/−/',  s:'АВТ'},
+    {x:9, y:8, t:'ВП',   s:'ПРГ'},
+    {x:10,y:8, t:'Cx',   cls:'cx'}
+  ];
+
+  function buildKeys(){
+    var box = $('keys');
+    var frag = document.createDocumentFragment();
+    KEYS.forEach(function(k){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'k' + (k.cls ? ' ' + k.cls : '');
+      if (k.s){
+        var s = document.createElement('span');
+        s.className = 's';
+        s.textContent = k.s;
+        b.appendChild(s);
+      }
+      b.appendChild(document.createTextNode(k.t));
+      b.addEventListener('click', function(){
+        press(k.x, k.y, k.t + (k.s ? '/' + k.s : ''));
+      });
+      frag.appendChild(b);
+    });
+    box.appendChild(frag);
+  }
+
+  function renderLog(){
+    var box = $('log');
+    box.innerHTML = '';
+    var from = Math.max(0, pressLog.length - 16);
+    for (var i=from;i<pressLog.length;i++){
+      var s = document.createElement('span');
+      s.className = 'chip';
+      s.textContent = pressLog[i];
+      box.appendChild(s);
     }
   }
 
-  function showDiag(msg){
-    diag.classList.add('show');
-    if (msg) diag.textContent = msg;
+  /* ================= обновление экрана ================= */
+  function setCoreStatus(msg){
+    $('coreStatus').textContent = msg || '';
   }
 
   function update(){
@@ -820,38 +1146,28 @@
     root = root || findRoot();
 
     var cells = readInd();
-    renderInd(cells);
-    renderFields();
-    renderChecks();
+    renderIndInto($('indCalc'), cells);
+    renderIndInto($('indCore'), cells);
+    renderRegs();
 
-    var litCount = 0;
-    var parts = [], idxParts = [];
-    for (var i=0;i<cells.length;i++){
-      var sym = symOf(cells[i]);
-      if (sym.lit) litCount++;
-      parts.push(sym.lit ? (sym.ch || ' ') : '·');
-      idxParts.push(cells[i].idx);
-    }
+    var lit = 0;
+    for (var i=0;i<cells.length;i++) if (symOf(cells[i]).lit) lit++;
 
-    var kn = (root || doc).querySelectorAll('[data-кнопка]').length;
-    var fld = coreField();
-    var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
+    setCoreStatus('ядро: ' + (srcName || '—') + ' · разрядов ' + cells.length +
+      ' · горят ' + lit + ' · нажатий ' + presses);
+  }
 
-    diag.innerHTML = '<b>v19</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
-      ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
-      ' · кнопок ' + kn + ' · поле кода: ' + fldName +
-      ' · нажатий ' + presses +
-      ' · Цифры: ' + (_digitsHow || '…') + '<br>' +
-      'индикатор «' + parts.join('') + '»<br>' +
-      'индексы: ' + idxParts.join(',');
+  /* ================= загрузка ядра ================= */
+  function showDiag(msg){
+    setCoreStatus(msg);
   }
 
   function fetchHtml(list, idx){
     idx = idx || 0;
     if (idx >= list.length){ fail('все источники недоступны'); return; }
     var one = list[idx];
-    diag.textContent = 'загружаю ' + one.name + '…';
-    diag.classList.add('show');
+    showDiag('загружаю ядро: ' + one.name + '…');
+
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 30000) : null;
 
@@ -862,7 +1178,7 @@
       })
       .then(function(html){
         if (timer) clearTimeout(timer);
-        if (!html || html.length < 5000) throw new Error('файл пустой или обрезан');
+        if (!html || html.length < 5000) throw new Error('файл пустой');
         srcName = one.name;
         try { localStorage.setItem(KEY, html); } catch(e){}
         mount(html);
@@ -888,65 +1204,107 @@
     frame.onload = function(){
       win = frame.contentWindow;
       doc = frame.contentDocument;
+      _digits = null; _map = null; _comma = null;
       waitCore(0);
     };
   }
 
   function waitCore(n){
-    if (!doc){ return; }
-    var btns = doc.querySelectorAll('[data-кнопка]').length;
+    if (!doc) return;
     var cells = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
     if (cells > 0){
       ready = true;
       root = findRoot();
       update();
       setInterval(update, 350);
-      if (!diagUser) setTimeout(function(){ diag.classList.remove('show'); }, 1800);
       return;
     }
-    if (n > 80){ fail('корпус не построился: кнопок ' + btns + ', знакомест ' + cells); return; }
+    if (n > 80){
+      fail('корпус не построился: знакомест ' + cells);
+      return;
+    }
     setTimeout(function(){ waitCore(n + 1); }, 250);
   }
 
   function fail(msg){
-    diag.classList.add('show');
-    diag.textContent = 'Не запустилось: ' + msg + '. Нажми «Обновить».';
+    setCoreStatus('Ядро не запустилось: ' + msg + '. Нажми «Обновить ядро».');
   }
 
-  document.getElementById('btnPwr').addEventListener('click', function(){
+  /* ================= обработчики ================= */
+  $('btnRead').addEventListener('click', function(){
+    if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
+    if (!coreClickByText('Прочитать из памяти')){ setCoreStatus('кнопка «Прочитать из памяти» в ядре не найдена'); return; }
+    setTimeout(function(){
+      var f = coreField();
+      if (f) $('prog').value = coreGetText(f);
+      setCoreStatus('Прочитано из памяти ядра');
+      update();
+    }, 220);
+  });
+
+  $('btnWrite').addEventListener('click', function(){
+    if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
+    var f = coreField();
+    if (!f){ setCoreStatus('поле кода в ядре не найдено'); return; }
+    coreSetText(f, $('prog').value);
+    coreClickByText('Ввести в память');
+    setCoreStatus('Введено в память ядра');
+    setTimeout(update, 260);
+  });
+
+  $('btnToLib').addEventListener('click', function(){
+    var code = $('prog').value.trim();
+    if (!code){ setCoreStatus('Поле кода пустое — нечего сохранять'); return; }
+
+    askText('В мои программы', 'Как назвать программу?', defaultName()).then(function(name){
+      if (name === null) return;
+      programs.push({
+        id: uniqueId(),
+        name: name || defaultName(),
+        code: code.replace(/\s+/g, ' ').trim(),
+        created: Date.now()
+      });
+      saveLib();
+      renderLib();
+      setCoreStatus('Сохранено в «Мои программы»');
+    });
+  });
+
+  $('btnExport').addEventListener('click', exportSelected);
+
+  $('btnImport').addEventListener('click', function(){ $('fileIn').click(); });
+
+  $('fileIn').addEventListener('change', function(ev){
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function(){ importText(String(fr.result || '')); };
+    fr.readAsText(f, 'utf-8');
+    ev.target.value = '';
+  });
+
+  $('btnPwr').addEventListener('click', function(){
     if (!win) return;
     if (!coreCall('Включить_выключить')){
       var sw = pick('ВКЛ');
-      if (sw) { try { sw.click(); } catch(e){} }
+      if (sw){ try { sw.click(); } catch(e){} }
     }
     setTimeout(update, 120);
     setTimeout(update, 500);
   });
 
-  document.getElementById('btnDiag').addEventListener('click', function(){
-    diagUser = true;
-    diag.classList.toggle('show');
-    update();
-  });
-
-  document.getElementById('btnCore').addEventListener('click', function(){
-    frame.classList.add('show');
-    document.getElementById('coreBar').classList.add('show');
-    setTimeout(function(){ try { doc.defaultView.scrollTo(0,0); } catch(e){} }, 120);
-  });
-  document.getElementById('btnCoreClose').addEventListener('click', function(){
-    frame.classList.remove('show');
-    document.getElementById('coreBar').classList.remove('show');
-    update();
-  });
-
-  document.getElementById('btnReload').addEventListener('click', function(){
+  $('btnReload').addEventListener('click', function(){
     try { localStorage.removeItem(KEY); } catch(e){}
     location.reload();
   });
 
+  /* ================= старт ================= */
+  loadLib();
   buildKeys();
   renderLog();
+  renderLib();
+  setTab('calc');
+
   (function(){
     var cached = null;
     try { cached = localStorage.getItem(KEY); } catch(e){}
@@ -957,6 +1315,7 @@
       fetchHtml(SRC, 0);
     }
   })();
+
 })();
 </script>
 </body>
