@@ -126,11 +126,13 @@
   'use strict';
 
   var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
+  /* компактная версия идёт первой, полная остаётся как запасной путь */
   var SRC = [
+    {url:'./МК-61.html?v=1', name:'компактный'},
     {url:'./emulator.html?v=9', name:'локально'},
     {url:DIR+'emulator.html', name:'jsDelivr'}
   ];
-  var KEY = 'mk61_core_html_v2';
+  var KEY = 'mk61_core_html_v3';
 
   var frame = document.getElementById('core');
   var diag  = document.getElementById('diag');
@@ -275,6 +277,8 @@
       var p = a.parentNode;
       while (p && p !== doc.body && p !== doc.documentElement){
         if (p.querySelectorAll('[data-кнопка]').length >= 20) return p;
+        /* компактная версия: кнопки без data-кнопка, корпус ищем по знакоместам */
+        if (p.querySelectorAll('[data-название^="Знакоместо_"]').length >= 8) return p;
         p = p.parentNode;
       }
     }
@@ -317,6 +321,14 @@
     return null;
   }
 
+  /* прямой вызов клавиши в ядре: Нажатие_кнопки(x,y) */
+  function corePress(x, y){
+    try {
+      if (win && typeof win.Нажатие_кнопки === 'function'){ win.Нажатие_кнопки(x, y); return true; }
+    } catch(e){}
+    return false;
+  }
+
   function srcOf(el){ return (el && (el.getAttribute('src') || el.src)) || ''; }
 
   function fire(el, types){
@@ -335,7 +347,12 @@
     pressLog.push(label || ('(' + x + ';' + y + ')'));
     if (pressLog.length > 40) pressLog.shift();
     renderLog();
-    if (!el) { update(); return; }
+    if (!el){
+      /* нет data-кнопка — жмём напрямую в ядре */
+      if (corePress(x, y)){ presses++; setTimeout(update, 40); setTimeout(update, 220); }
+      else update();
+      return;
+    }
     fire(el, ['mousedown','mouseup','click']);
     presses++;
     setTimeout(update, 40);
@@ -503,12 +520,38 @@
   }
 
   /* ---------- программа ---------- */
-  function coreTextarea(){
+  /* поле кода: в полной версии textarea, в компактной — div#Код с contenteditable */
+  function coreField(){
     if (!doc) return null;
     var ts = doc.querySelectorAll('textarea');
     for (var i=0;i<ts.length;i++) if (vis(ts[i])) return ts[i];
-    return ts.length ? ts[0] : null;
+    if (ts.length) return ts[0];
+    var cd = doc.getElementById('Код');
+    if (cd) return cd;
+    var any = doc.querySelector('[contenteditable="true"], [contenteditable=""]');
+    return any || null;
   }
+
+  function isField(el){ return !!el && el.tagName !== 'DIV' && ('value' in el); }
+
+  function coreGetText(el){
+    if (!el) return '';
+    if (isField(el)) return el.value;
+    return (el.innerText || el.textContent || '').replace(/\u00a0/g, ' ');
+  }
+
+  function coreSetText(el, text){
+    if (!el) return false;
+    if (isField(el)) el.value = text;
+    else el.textContent = text;
+    try {
+      el.dispatchEvent(new win.Event('input', {bubbles:true}));
+      el.dispatchEvent(new win.Event('change', {bubbles:true}));
+    } catch(e){}
+    return true;
+  }
+
+  function coreTextarea(){ return coreField(); }
 
   function coreClickByText(text){
     if (!doc) return false;
@@ -525,22 +568,18 @@
   }
 
   document.getElementById('btnRead').addEventListener('click', function(){
-    if (!coreClickByText('Прочитать из памяти')){ progEl.value = progEl.value; return; }
+    if (!coreClickByText('Прочитать из памяти')){ return; }
     setTimeout(function(){
-      var ta = coreTextarea();
-      if (ta) progEl.value = ta.value;
+      var f = coreField();
+      if (f) progEl.value = coreGetText(f);
       update();
     }, 220);
   });
 
   document.getElementById('btnWrite').addEventListener('click', function(){
-    var ta = coreTextarea();
-    if (!ta) return;
-    ta.value = progEl.value;
-    try {
-      ta.dispatchEvent(new win.Event('input', {bubbles:true}));
-      ta.dispatchEvent(new win.Event('change', {bubbles:true}));
-    } catch(e){}
+    var f = coreField();
+    if (!f) { diag.textContent = 'поле кода в ядре не найдено'; return; }
+    coreSetText(f, progEl.value);
     coreClickByText('Ввести в память');
     setTimeout(update, 260);
   });
@@ -602,10 +641,13 @@
     }
 
     var kn = (root || doc).querySelectorAll('[data-кнопка]').length;
+    var fld = coreField();
+    var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v10</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v11</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
-      ' · кнопок ' + kn + ' · нажатий ' + presses +
+      ' · кнопок ' + kn + ' · поле кода: ' + fldName +
+      ' · нажатий ' + presses +
       ' · Цифры: ' + (_digitsHow || '…') + '<br>' +
       'индикатор «' + parts.join('') + '»<br>' +
       'индексы: ' + idxParts.join(',');
@@ -655,7 +697,8 @@
     if (!doc){ return; }
     var btns = doc.querySelectorAll('[data-кнопка]').length;
     var cells = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
-    if (btns > 0 && cells > 0){
+    /* корпус считается построенным по знакоместам: в компактной версии кнопок без data-кнопка */
+    if (cells > 0){
       ready = true;
       root = findRoot();
       update();
