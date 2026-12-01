@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Стенд исполнения МК-61 — диагностика API</title>
+<title>Стенд исполнения МК-61 · v3</title>
 <style>
 :root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--card:#171a21;--line:#2a2f3a}
 *{box-sizing:border-box}
@@ -19,14 +19,17 @@ button:active{background:#30363d}
 .t{font-weight:600;font-size:14px;margin-bottom:3px}
 .d{color:var(--muted);font-size:13px;word-break:break-word;line-height:1.6}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#79c0ff}
+table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:6px}
+th,td{border:1px solid var(--line);padding:3px 6px;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace}
+th{color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
-<h1>Стенд исполнения МК-61</h1>
-<p class="sub">Что реально экспортируют synchro.js, microcommands.js, memory.js и mcu.js</p>
+<h1>Стенд исполнения МК-61 · v3</h1>
+<p class="sub">memory.js + mcu.js на настоящих ПЗУ из synchro.js и microcommands.js. Подключаю по одному, порядок соблюдён: каждый следующий ждёт onload предыдущего.</p>
 <div>
-  <button id="btn-run">Проверить заново</button>
-  <button id="btn-copy">Скопировать отчёт</button>
+<button id="btn-run">Прогнать заново</button>
+<button id="btn-copy">Скопировать отчёт</button>
 </div>
 <div id="out"></div>
 <script>
@@ -34,6 +37,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#7
   'use strict';
 
   var FILES = ['synchro.js', 'microcommands.js', 'memory.js', 'mcu.js'];
+  var STEPS = 168; // 4 полных цикла: 42 такта на команду, microtick шагает по 4
   var out = document.getElementById('out');
   var lines = [];
 
@@ -51,98 +55,128 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#7
       box.appendChild(d);
     }
     out.appendChild(box);
-    lines.push('[' + (cls || 'info') + '] ' + title + (html ? ' :: ' + html.replace(/<[^>]*>/g, ' ') : ''));
+    lines.push('[' + (cls || 'info') + '] ' + title + (html ? ' :: ' + html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') : ''));
+    return box;
   }
 
-  function loadScript(name) {
+  function load(name) {
     return new Promise(function (resolve) {
       var s = document.createElement('script');
       var done = false;
       s.src = name + '?v=' + Date.now();
-      s.onload = function () { if (!done) { done = true; resolve({ name: name, ok: true }); } };
-      s.onerror = function () { if (!done) { done = true; resolve({ name: name, ok: false }); } };
+      s.onload = function () { if (!done) { done = true; resolve({ n: name, ok: true }); } };
+      s.onerror = function () { if (!done) { done = true; resolve({ n: name, ok: false }); } };
       document.head.appendChild(s);
     });
   }
 
-  function kind(v) {
-    if (v === null) return 'null';
-    if (Array.isArray(v)) return 'массив[' + v.length + ']';
-    return typeof v;
+  // typeof по имени: косвенный eval видит и лексические привязки (const/class),
+  // которых нет в Object.keys(window)
+  function t(name) {
+    try { return (0, eval)('typeof ' + name); } catch (e) { return 'ошибка'; }
   }
-
-  function methods(obj) {
-    var r = [];
-    for (var k in obj) {
-      try { if (typeof obj[k] === 'function' && k !== 'constructor') r.push(k); } catch (e) {}
-    }
-    return r;
+  function val(name, dflt) {
+    try { return (0, eval)(name); } catch (e) { return dflt; }
+  }
+  function h(n, w) {
+    var s = (n >>> 0).toString(16).toUpperCase();
+    while (s.length < w) s = '0' + s;
+    return '0x' + s;
   }
 
   function run() {
     out.innerHTML = '';
     lines = [];
-    var before = {};
-    Object.keys(window).forEach(function (k) { before[k] = true; });
 
     var chain = Promise.resolve();
     var loaded = [];
     FILES.forEach(function (f) {
       chain = chain.then(function () {
-        return loadScript(f).then(function (r) { loaded.push(r); });
+        return load(f).then(function (r) { loaded.push(r); });
       });
     });
 
     chain.then(function () {
       loaded.forEach(function (r) {
-        if (r.ok) card('ok', 'Файл ' + r.name, 'подключён');
-        else card('fail', 'Файл ' + r.name, 'не загрузился (404 или ошибка внутри скрипта)');
+        card(r.ok ? 'ok' : 'fail', 'Файл ' + r.n, r.ok ? 'подключён' : 'не загрузился — 404 или ошибка внутри скрипта');
       });
 
-      var fresh = Object.keys(window).filter(function (k) { return !before[k]; }).sort();
-      if (fresh.length) {
-        card('ok', 'Новые глобальные имена: ' + fresh.length,
-          fresh.map(function (k) { return '<code>' + k + '</code> — ' + kind(window[k]); }).join('<br>'));
-      } else {
-        card('warn', 'Новых глобальных имён нет', 'скрипты подключились, но ничего не определили в window');
-      }
+      var names = ['MEM_SIZE', 'Memory', 'memory', 'MCU', 'IK1302_SROM', 'IK1302_UROM', 'IK1302_MROM'];
+      card('ok', 'Имена по факту (typeof)', names.map(function (n) {
+        return '<code>' + n + '</code> → ' + t(n);
+      }).join('<br>'));
 
-      var expect = { IK1302_SROM: 1152, IK1302_UROM: 68, IK1302_MROM: 256 };
-      Object.keys(expect).forEach(function (name) {
-        var v = window[name];
-        if (!v) {
-          card('fail', name, 'не найдено');
-        } else if (typeof v.length === 'number') {
-          var n = v.length;
-          card(n === expect[name] ? 'ok' : 'fail', name + ': ' + n,
-            'ожидается ' + expect[name] + (n === expect[name] ? ' — совпало' : ' — расхождение'));
-        } else {
-          card('warn', name, 'найдено, но не массив: ' + kind(v));
+      var SROM = val('IK1302_SROM', null);
+      var UROM = val('IK1302_UROM', null);
+      var MROM = val('IK1302_MROM', null);
+      var lenOk = !!(SROM && SROM.length === 1152 && UROM && UROM.length === 68 && MROM && MROM.length === 256);
+      card(lenOk ? 'ok' : 'fail', 'Таблицы ПЗУ',
+        'синхро ' + (SROM ? SROM.length : 'нет') +
+        ', микрокоманды ' + (UROM ? UROM.length : 'нет') +
+        ', команды ' + (MROM ? MROM.length : 'нет') +
+        ' (ожидалось 1152 / 68 / 256)');
+
+      // --- память ---
+      var MemC = val('Memory', null);
+      if (typeof MemC === 'function') {
+        try {
+          var mem = new MemC();
+          for (var k = 0; k < 5; k++) mem.tick();
+          var dmp = mem.dump();
+          card(dmp && dmp.length === 252 ? 'ok' : 'fail', 'Память: new Memory()', '252 ячейки, после 5 тактов microtick = ' + mem.microtick);
+        } catch (e) {
+          card('fail', 'Память: new Memory()', e.message);
         }
-      });
-
-      var words = ['ram', 'rom', 'mcu', 'key', 'step', 'takt', 'run', 'init', 'reset', 'load', 'exec', 'memory', 'synchro', 'micro'];
-      var hits = fresh.filter(function (k) {
-        var low = k.toLowerCase();
-        return words.some(function (w) { return low.indexOf(w) >= 0; });
-      });
-      if (hits.length) {
-        card('ok', 'Похоже на API: ' + hits.length,
-          hits.map(function (k) { return '<code>' + k + '</code> — ' + kind(window[k]); }).join('<br>'));
       } else {
-        card('warn', 'Похожих на API имён нет', 'проверены подстроки: ' + words.join(', '));
+        card('fail', 'Память: конструктор не найден', 'typeof Memory = ' + t('Memory'));
       }
 
-      var objs = fresh.filter(function (k) {
-        var v = window[k];
-        return v && (typeof v === 'object' || typeof v === 'function');
-      });
-      objs.forEach(function (k) {
-        var m = methods(window[k]);
-        card('', 'Методы ' + k, m.length ? m.map(function (x) { return '<code>' + x + '</code>'; }).join(' ') : 'методов не найдено');
-      });
+      // --- МКУ ---
+      var Mcl = val('MCU', null);
+      if (typeof Mcl !== 'function') {
+        card('fail', 'Конструктор MCU не найден', 'typeof MCU = ' + t('MCU'));
+        card('info', 'Готово', 'нажми «Скопировать отчёт» и вставь его в чат');
+        return;
+      }
 
-      card('ok', 'Готово', 'нажми «Скопировать отчёт» и пришли текст в чат');
+      var mcu;
+      try { mcu = new Mcl(); } catch (e) { card('fail', 'new MCU()', e.message); return; }
+      card('ok', 'new MCU()', 'R/M/ST по 42, microtick = ' + mcu.microtick);
+
+      try { mcu.loadRom(UROM, MROM, SROM, 1); } catch (e) { card('fail', 'loadRom', e.message); return; }
+      card(mcu.romReady() ? 'ok' : 'fail', 'loadRom(микрокоманды, команды, синхро, 1) + romReady',
+        'romReady = ' + String(mcu.romReady()));
+
+      // --- прогон ---
+      var rows = [], err = null, amkSet = {}, mcmdSet = {};
+      try {
+        for (var i = 0; i < STEPS; i++) {
+          mcu.tick();
+          amkSet[mcu.AMK] = 1;
+          mcmdSet[mcu.mcmd] = 1;
+          if (i < 12) {
+            rows.push([i, mcu.microtick, h(mcu.AK, 2), h(mcu.ASP, 2), mcu.AMK, h(mcu.mcmd, 6), h(mcu.MOD, 2), h(mcu.S, 1), mcu.L, mcu.T, h(mcu.out, 1)]);
+          }
+        }
+      } catch (e) {
+        err = e.message;
+      }
+
+      if (err) {
+        card('fail', 'Прогон ' + STEPS + ' тактов упал', err);
+      } else {
+        var html = 'прошло ' + STEPS + ' тактов без ошибок, microtick вернулся к ' + mcu.microtick +
+          '<br>разных AMK за прогон: ' + Object.keys(amkSet).length +
+          ', разных микрокоманд: ' + Object.keys(mcmdSet).length;
+        html += '<table><tr><th>такт</th><th>microtick</th><th>AK</th><th>ASP</th><th>AMK</th><th>mcmd</th><th>MOD</th><th>S</th><th>L</th><th>T</th><th>out</th></tr>';
+        rows.forEach(function (r) {
+          html += '<tr><td>' + r.join('</td><td>') + '</td></tr>';
+        });
+        html += '</table>';
+        card('ok', 'Прогон ' + STEPS + ' тактов', html);
+      }
+
+      card('info', 'Готово', 'нажми «Скопировать отчёт» и вставь его в чат');
     });
   }
 
@@ -150,20 +184,15 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#7
 
   document.getElementById('btn-copy').addEventListener('click', function () {
     var text = lines.join('\n');
-    var btn = this;
-    function ok() { btn.textContent = 'Скопировано'; setTimeout(function () { btn.textContent = 'Скопировать отчёт'; }, 1500); }
-    function fallback() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text);
+    } else {
       var ta = document.createElement('textarea');
       ta.value = text;
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand('copy'); ok(); } catch (e) { btn.textContent = 'Не удалось скопировать'; }
+      try { document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(ta);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(ok, fallback);
-    } else {
-      fallback();
     }
   });
 
