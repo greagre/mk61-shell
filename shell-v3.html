@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<!--
+  МК-61 · оболочка v3 — НАДСТРОЙКА над shell-v2.html (2 декабря 2026, 02:40 МСК).
+
+  Что делает:
+  1) Читает shell-v2.html и подменяет в нём только массив KEYS — у клавиш
+     появляются мелкие подписи вторых функций (поле d).
+  2) Добавляет CSS: подписи F жёлтые, подписи K голубые, в каждой из трёх тем
+     свои оттенки (на светлых клавишах тёмные, на тёмных клавишах светлые).
+  3) Всё остальное — темы, индикатор, регистры, лента, библиотека, загрузка
+     ядра — берётся из shell-v2.html без изменений.
+
+  Почему надстройка, а не правка файла: shell-v2.html весит 59 КБ, правка
+  в нём возможна только полной перезаписью. Здесь меняются ровно две вещи.
+
+  Откат: открыть shell-v2.html или shell.html (коммит c74bcbc).
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>МК-61 · оболочка v3 (подписи F и K)</title>
+<style>
+  html,body{margin:0;background:#F4F6F5}
+  #boot{padding:16px;font:14px/1.5 -apple-system,Roboto,Arial,sans-serif;color:#33413A}
+  #boot b{color:#1F6B45}
+</style>
+</head>
+<body>
+<div id="boot">Собираю оболочку v3…</div>
+<script>
+(function(){
+  var SRC = 'shell-v2.html?v=3';
+  var boot = document.getElementById('boot');
+
+  /* Подписи: s — функция по F (жёлтая клавиша), d — функция по K (голубая клавиша) */
+  var NEW_KEYS = [
+    'var KEYS = [',
+    "    {x:11,y:9, t:'F',    cls:'f'},",
+    "    {x:7, y:9, t:'\u2192',    s:'x<0', cls:'fn'},",
+    "    {x:9, y:9, t:'\u2190',    s:'x=0', cls:'fn'},",
+    "    {x:4, y:9, t:'В/О',  s:'x\u22650', cls:'fn'},",
+    "    {x:2, y:9, t:'С/П',  s:'x\u22600', cls:'fn'},",
+    '',
+    "    {x:10,y:9, t:'K',    cls:'k'},",
+    "    {x:8, y:9, t:'П\u2192X',  s:'L0',  cls:'fn'},",
+    "    {x:6, y:9, t:'X\u2192П',  s:'L1',  cls:'fn'},",
+    "    {x:3, y:9, t:'БП',   s:'L2',  cls:'fn'},",
+    "    {x:5, y:9, t:'ПП',   s:'L3',  cls:'fn'},",
+    '',
+    "    {x:9, y:1, t:'7',    s:'sin', d:'[x]'},",
+    "    {x:10,y:1, t:'8',    s:'cos', d:'{x}'},",
+    "    {x:11,y:1, t:'9',    s:'tg',  d:'max'},",
+    "    {x:3, y:8, t:'\u2212',    s:'\u221A', cls:'fn'},",
+    "    {x:5, y:8, t:'\u00F7',    s:'1/x', cls:'fn'},",
+    '',
+    "    {x:6, y:1, t:'4',    s:'sin\u207B\u00B9', d:'[x]'},",
+    "    {x:7, y:1, t:'5',    s:'cos\u207B\u00B9', d:'ЗН'},",
+    "    {x:8, y:1, t:'6',    s:'tg\u207B\u00B9', d:'\u25CB\u2191'},",
+    "    {x:2, y:8, t:'+',    s:'\u03C0', d:'\u25C4', cls:'fn'},",
+    "    {x:4, y:8, t:'\u00D7',    s:'x\u00B2', d:'\u25CB\u2191', cls:'fn'},",
+    '',
+    "    {x:3, y:1, t:'1',    s:'e\u02E3'},",
+    "    {x:4, y:1, t:'2',    s:'lg'},",
+    "    {x:5, y:1, t:'3',    s:'ln'},",
+    "    {x:6, y:8, t:'\u2194',    s:'x\u02B8', d:'\u25CB\u2191', cls:'fn'},",
+    "    {x:11,y:8, t:'В\u2191',   s:'Вx', d:'e СЧ', cls:'fn'},",
+    '',
+    "    {x:2, y:1, t:'0',    s:'10\u02E3'},",
+    "    {x:7, y:8, t:',',    s:'НОП', cls:'fn'},",
+    "    {x:8, y:8, t:'/\u2212/',  s:'АВТ', d:'v', cls:'fn'},",
+    "    {x:9, y:8, t:'ВП',   s:'ПРГ', d:'\u2295', cls:'fn'},",
+    "    {x:10,y:8, t:'Cx',   d:'CF ИНВ', cls:'cx'}",
+    '  ];'
+  ].join('\n');
+
+  /* Цвета подписей по темам: на светлых клавишах тёмный оттенок, на тёмных — светлый */
+  var EXTRA_CSS = [
+    ':root[data-theme="light"]{--sF:#7A5C00;--sK:#145E8F;--sFOnDark:#F2D06B;--sKOnDark:#8ED0F5}',
+    ':root[data-theme="dark"]{--sF:#F2D06B;--sK:#8ED0F5;--sFOnDark:#F2D06B;--sKOnDark:#8ED0F5}',
+    ':root[data-theme="mk61"]{--sF:#7A5C00;--sK:#145E8F;--sFOnDark:#F2D06B;--sKOnDark:#8ED0F5}',
+
+    '.k .s{color:var(--sF)!important}',
+    '.k .d{color:var(--sK)!important}',
+
+    '.k.f .s{color:#4A3A05!important}',
+    '.k.k .s{color:#0B2A38!important}',
+    '.k.fn .s{color:var(--sFOnDark)!important}',
+    '.k.fn .d{color:var(--sKOnDark)!important}',
+    '.k.cx .s{color:#FFE9D8!important}',
+    '.k.cx .d{color:#FFD7C0!important}',
+
+    '.k .d{top:1px!important;bottom:auto!important;right:3px!important;font-size:9px!important;opacity:1!important}',
+    '.k:has(.d) .s{text-align:left!important;padding-left:4px!important;right:auto!important;max-width:62%!important;overflow:hidden!important}'
+  ].join('');
+
+  function applyKeys(html){
+    var a = html.indexOf('var KEYS = [');
+    if (a < 0) return null;
+    var endMark = '\n  ];';
+    var b = html.indexOf(endMark, a);
+    if (b < 0) return null;
+    return html.slice(0, a) + NEW_KEYS + html.slice(b + endMark.length);
+  }
+
+  function applyCss(html){
+    var i = html.indexOf('</style>');
+    if (i < 0) return null;
+    return html.slice(0, i) + '\n/* === v3: подписи F и K === */\n' + EXTRA_CSS + '\n' + html.slice(i);
+  }
+
+  function patch(html){
+    var h = applyKeys(html);
+    if (!h) return {err:'в shell-v2.html не нашёлся массив KEYS'};
+    h = applyCss(h);
+    if (!h) return {err:'в shell-v2.html не нашёлся блок стилей'};
+    if (h.indexOf('/* === v3: подписи F и K === */') < 0) return {err:'стили не вставились'};
+    return {html:h};
+  }
+
+  function fail(text){
+    boot.innerHTML = '<b>Не получилось.</b><br>' + text +
+      '<br><br>Открой напрямую <a href="shell-v2.html">shell-v2.html</a> — она не пострадала.';
+  }
+
+  fetch(SRC, {cache:'no-store'})
+    .then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(function(html){
+      var res = patch(html);
+      if (res.err){ fail(res.err); return; }
+      document.open();
+      document.write(res.html);
+      document.close();
+    })
+    .catch(function(e){
+      fail('Не прочитался shell-v2.html: ' + e.message + '. Нужен интернет при первом открытии.');
+    });
+})();
+</script>
+</body>
+</html>
