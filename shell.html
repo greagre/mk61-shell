@@ -21,7 +21,6 @@
     border-radius:9px;padding:6px 10px;font-size:12.5px}
   header button:active{background:#202834}
 
-  /* индикатор — крупный, как на настоящем МК */
   #indWrap{background:#0b1a12;border:1px solid #22352a;border-radius:12px;
     padding:7px 8px;margin:2px 0 4px;overflow:hidden}
   #ind{display:flex;justify-content:flex-end;gap:2px}
@@ -33,7 +32,6 @@
   .dg.sep{background:transparent}
   .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:30px;line-height:1}
 
-  /* диагностика скрыта по умолчанию, включается кнопкой в шапке */
   #diag{display:none;font-size:11.5px;color:var(--muted);line-height:1.45;
     margin:4px 0 8px;word-break:break-word}
   #diag.show{display:block}
@@ -44,7 +42,6 @@
   .mini{background:var(--panel);color:var(--muted);border:1px solid var(--line);
     border-radius:8px;padding:3px 9px;font-size:11px}
 
-  /* клавиатура — компактнее */
   #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
   .k{position:relative;border:0;border-radius:9px;background:var(--key);color:var(--keyTxt);
     padding:11px 1px 6px;font-size:17px;font-weight:700;line-height:1;
@@ -84,7 +81,6 @@
   .rg span{color:var(--on);font-family:"Courier New",monospace;font-weight:700;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-  /* ядро на весь экран телефона, кнопка возврата внизу */
   #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
     background:#0f1115;z-index:50}
   #core.show{left:0;top:0;width:100vw;height:calc(100vh - 56px)}
@@ -142,39 +138,58 @@
   'use strict';
 
   var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
-  /* компактная версия идёт первой, полная остаётся как запасной путь */
   var SRC = [
-    {url:'./МК-61.html?v=1', name:'компактный'},
+    {url:'./МК-61.html?v=2', name:'компактный'},
     {url:'./emulator.html?v=9', name:'локально'},
     {url:DIR+'emulator.html', name:'jsDelivr'}
   ];
-  var KEY = 'mk61_core_html_v3';
+  var KEY = 'mk61_core_html_v4';
 
-  /* переоформление ядра при показе внутри оболочки: вертикально, без корпуса */
+  /* переоформление ядра при показе внутри оболочки.
+     Правила универсальные: в ядре структура — таблица #Общая_таблица,
+     внутри неё td#Калькулятор (корпус на картинке) и #Таблица_регистров. */
   var CORE_CSS = [
-    'html,body{overflow:auto!important;background:#0f1115!important}',
-    'body{display:block!important;padding:0 6px 10px!important}',
-    'div{max-width:100%!important}',
-    '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;margin:0!important}',
+    'html{overflow:auto!important;height:auto!important}',
+    'body{margin:0!important;padding:8px!important;background:#0f1115!important;' +
+      'color:#e8edf3!important;overflow:auto!important;' +
+      'font-family:-apple-system,Roboto,Arial,sans-serif!important}',
+    'body>div{display:block!important;width:auto!important;height:auto!important}',
+    '#Калькулятор,#каретка,#верхняя_часть,.прозр_кнопка,.прозр_перекл,.перекл,.разряд{display:none!important}',
+    '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;' +
+      'margin:0!important;border:0!important;background:none!important}',
     '#Общая_таблица>tbody{display:block!important;width:100%!important}',
     '#Общая_таблица>tbody>tr{display:block!important;width:100%!important}',
-    '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;box-sizing:border-box!important}',
-    '#Калькулятор,#каретка,.прозр_кнопка,.прозр_перекл,.перекл,.разряд{display:none!important}',
-    '#Таблица_регистров{width:100%!important;margin:0 0 8px!important;padding:6px 4px!important;border-radius:12px!important}',
-    '#Таблица_регистров table{width:100%!important}',
-    '#Таблица_регистров table tr:nth-child(2){display:flex!important;flex-direction:column!important}',
-    '#Таблица_регистров table tr:nth-child(2)>td{display:block!important;width:100%!important;border-left:0!important;padding:2px 0!important}',
-    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(2){order:1}',
-    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(1){order:2}',
-    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(3){order:3}',
-    '#Таблица_регистров table tr:nth-child(2)>td:nth-child(4){order:4}',
-    '#Таблица_регистров table tr:nth-child(3){display:block!important}',
-    '#Таблица_регистров table tr:nth-child(3)>td{display:block!important;width:100%!important;order:5}',
-    '#Таблица_регистров input[type="text"]{max-width:100%!important;font-size:13px!important;width:110px!important}',
-    'input[type="button"]{max-width:100%!important}',
-    '#Код{width:100%!important;height:170px!important;margin:0!important;font-size:13px!important;border-radius:10px!important}',
-    '.бел_т{font-size:12.5px!important}',
-    'td{text-align:left}'
+    '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;' +
+      'height:auto!important;border:0!important;padding:0!important;text-align:left!important}',
+    '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 8px!important;' +
+      'padding:8px!important;box-sizing:border-box!important;background:#161a21!important;' +
+      'border:1px solid #252c36!important;border-radius:12px!important}',
+    '#Таблица_регистров>table,#Таблица_регистров>table>tbody{display:block!important;width:100%!important}',
+    '#Таблица_регистров>table>tbody>tr{display:block!important;width:100%!important}',
+    '#Таблица_регистров>table>tbody>tr>td{display:flex!important;flex-wrap:wrap!important;' +
+      'align-items:center!important;gap:4px 8px!important;width:100%!important;' +
+      'max-width:100%!important;border:0!important;padding:2px 0!important;' +
+      'vertical-align:middle!important;text-align:left!important}',
+    '#Таблица_регистров table table{display:block!important;width:100%!important}',
+    '#Таблица_регистров table table tr{display:flex!important;flex-wrap:wrap!important;gap:4px 10px!important}',
+    '#Таблица_регистров table table td{display:flex!important;align-items:center!important;' +
+      'gap:4px!important;padding:1px 0!important;border:0!important;text-align:left!important}',
+    '#Таблица_регистров input[type="text"]{width:88px!important;max-width:88px!important;' +
+      'height:22px!important;font-size:12px!important;padding:1px 4px!important;' +
+      'border-radius:5px!important;background:#0d1f15!important;color:#7CFC9B!important;' +
+      'border:1px solid #24352b!important;font-family:"Courier New",monospace!important}',
+    '.бел_т{font-size:12.5px!important;color:#cfd9e6!important;font-weight:600!important}',
+    'td{text-align:left!important;font-size:12px!important;color:#cbd6e2!important}',
+    'span{font-size:12px!important}',
+    '#Код{display:block!important;width:auto!important;height:150px!important;' +
+      'margin:0!important;padding:6px 8px!important;box-sizing:border-box!important;' +
+      'font-size:12.5px!important;line-height:1.45!important;background:#0d1015!important;' +
+      'color:#dfe8f2!important;border:1px solid #252c36!important;border-radius:10px!important}',
+    '#Код span{font-size:12.5px!important}',
+    'input[type="button"],button{font-size:12px!important;padding:5px 9px!important;' +
+      'border-radius:8px!important;margin:2px 3px 2px 0!important}',
+    'input[type="checkbox"],input[type="radio"]{margin:0 3px 0 0!important}',
+    'label{font-size:12px!important;color:#b9c6d6!important}'
   ].join('');
 
   var frame = document.getElementById('core');
@@ -189,7 +204,6 @@
   var win = null, doc = null, root = null, ready = false, presses = 0, srcName = '';
   var diagUser = false;
 
-  /* ---------- клавиатура ---------- */
   var KEYS = [
     {x:11,y:9, t:'F',    cls:'f'},
     {x:7, y:9, t:'→',    s:'x<0', cls:'fn'},
@@ -257,7 +271,6 @@
     }
   }
 
-  /* ---------- доступ к внутренностям ядра ---------- */
   function coreEval(expr){
     try { return win.eval(expr); } catch(e){ return undefined; }
   }
@@ -303,7 +316,6 @@
     return null;
   }
 
-  /* ---------- живой корпус ---------- */
   function vis(el){
     if (!el) return false;
     try {
@@ -321,7 +333,6 @@
       var p = a.parentNode;
       while (p && p !== doc.body && p !== doc.documentElement){
         if (p.querySelectorAll('[data-кнопка]').length >= 20) return p;
-        /* компактная версия: кнопки без data-кнопка, корпус ищем по знакоместам */
         if (p.querySelectorAll('[data-название^="Знакоместо_"]').length >= 8) return p;
         p = p.parentNode;
       }
@@ -365,7 +376,6 @@
     return null;
   }
 
-  /* прямой вызов клавиши в ядре: Нажатие_кнопки(x,y) */
   function corePress(x, y){
     try {
       if (win && typeof win.Нажатие_кнопки === 'function'){ win.Нажатие_кнопки(x, y); return true; }
@@ -392,7 +402,6 @@
     if (pressLog.length > 40) pressLog.shift();
     renderLog();
     if (!el){
-      /* нет data-кнопка — жмём напрямую в ядре */
       if (corePress(x, y)){ presses++; setTimeout(update, 40); setTimeout(update, 220); }
       else update();
       return;
@@ -403,7 +412,6 @@
     setTimeout(update, 220);
   }
 
-  /* ---------- индикатор ---------- */
   var MARKS = {10:'−', 11:'E', 12:'L', 13:'C', 14:' '};
 
   function collectZnamesta(){
@@ -509,7 +517,6 @@
     }
   }
 
-  /* ---------- поля ядра: регистры, стек, счётчик ---------- */
   var fieldEls = [];
 
   function collectFields(){
@@ -563,8 +570,6 @@
     }
   }
 
-  /* ---------- программа ---------- */
-  /* поле кода: в полной версии textarea, в компактной — div#Код с contenteditable */
   function coreField(){
     if (!doc) return null;
     var ts = doc.querySelectorAll('textarea');
@@ -635,7 +640,6 @@
     renderLog();
   });
 
-  /* ---------- галочки ядра ---------- */
   function coreChecks(){
     if (!doc) return [];
     var out = [], all = doc.querySelectorAll('input[type=checkbox]');
@@ -668,7 +672,6 @@
     }
   }
 
-  /* ---------- диагностика ---------- */
   function showDiag(msg){
     diag.classList.add('show');
     if (msg) diag.textContent = msg;
@@ -696,7 +699,7 @@
     var fld = coreField();
     var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v12</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v13</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · поле кода: ' + fldName +
       ' · нажатий ' + presses +
@@ -705,7 +708,6 @@
       'индексы: ' + idxParts.join(',');
   }
 
-  /* ---------- загрузка ядра ---------- */
   function fetchHtml(list, idx){
     idx = idx || 0;
     if (idx >= list.length){ fail('все источники недоступны'); return; }
@@ -715,7 +717,7 @@
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 30000) : null;
 
-    fetch(one.url, {cache:'force-cache', signal: ctrl ? ctrl.signal : undefined})
+    fetch(one.url, {cache:'no-store', signal: ctrl ? ctrl.signal : undefined})
       .then(function(r){
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.text();
@@ -756,13 +758,11 @@
     if (!doc){ return; }
     var btns = doc.querySelectorAll('[data-кнопка]').length;
     var cells = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
-    /* корпус считается построенным по знакоместам: в компактной версии кнопок без data-кнопка */
     if (cells > 0){
       ready = true;
       root = findRoot();
       update();
       setInterval(update, 350);
-      /* диагностику показываем только при проблеме или по кнопке */
       if (!diagUser) setTimeout(function(){ diag.classList.remove('show'); }, 1800);
       return;
     }
@@ -775,7 +775,6 @@
     diag.textContent = 'Не запустилось: ' + msg + '. Нажми «Обновить».';
   }
 
-  /* ---------- кнопки оболочки ---------- */
   document.getElementById('btnPwr').addEventListener('click', function(){
     if (!win) return;
     if (!coreCall('Включить_выключить')){
@@ -808,7 +807,6 @@
     location.reload();
   });
 
-  /* ---------- старт ---------- */
   buildKeys();
   renderLog();
   (function(){
