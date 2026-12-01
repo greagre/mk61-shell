@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>МК-61 · ввод программы</title>
+<style>
+  body { margin:0; padding:12px; background:#181818; color:#F8F8F8;
+         font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  h1 { font-size:17px; margin:0 0 6px; }
+  p.под { margin:0 0 12px; color:#A0A0A0; font-size:13px; }
+  textarea { width:100%; box-sizing:border-box; height:120px; padding:8px;
+             font-family:monospace; font-size:15px; background:#203830;
+             color:#73FBDE; border:1px solid #C0C0C0; border-radius:8px; }
+  .ряд { margin:8px 0; }
+  button { padding:9px 13px; margin:0 6px 6px 0; font-size:14px;
+           border-radius:8px; border:1px solid #707070; background:#D0D0D0;
+           color:#2A2A2A; font-weight:600; }
+  button:active { background:#B8B8B8; }
+  pre { background:#111; color:#D0D0D0; padding:10px; border-radius:8px;
+        font-size:13px; line-height:1.45; white-space:pre-wrap;
+        word-break:break-word; margin:8px 0; }
+  .инд { background:#203830; color:#73FBDE; font-family:monospace;
+         font-size:22px; letter-spacing:2px; padding:10px 12px;
+         border-radius:8px; border:1px solid #C0C0C0; white-space:pre; }
+  .ок { color:#73FBDE; } .нет { color:#F0796A; } .инфо { color:#C6C73F; }
+</style>
+</head>
+<body>
+
+<h1>МК-61 · ввод программы</h1>
+<p class="под">Формат поля — как в <code>emulator.html</code>: мнемоники или hex, шапка <code># | 00 01 02</code> отбрасывается, <code>20.FL1</code> задаёт адрес явно.</p>
+
+<textarea id="поле">02 04 0E 06 12 50</textarea>
+
+<div class="ряд">
+  <button onclick="Ввести()">Ввести в память</button>
+  <button onclick="Прочитать()">Прочитать из памяти</button>
+  <button onclick="Фаза()">Довести до фазы включения</button>
+  <button onclick="Шаг()">Один такт</button>
+  <button onclick="Прогон()">Прогнать 3000 циклов</button>
+  <button onclick="Диагностика()">Диагностика API</button>
+</div>
+
+<div class="ряд">Индикатор:</div>
+<div class="инд" id="индикатор">—</div>
+
+<pre id="лог">Нажми «Диагностика API», если что-то не находится.</pre>
+
+<script src="rom-java.js"></script>
+<script src="emulator.js"></script>
+<script>
+/* ---------- журнал ---------- */
+const лог_эл = document.getElementById('лог');
+let строки = [];
+function лог(t, к) {
+  const п = к ? '<span class="' + к + '">' + t + '</span>' : t;
+  строки.push(п);
+  лог_эл.innerHTML = строки.join('\n');
+}
+function hx(n) {
+  return (n === undefined || n === null) ? '—'
+       : '0x' + n.toString(16).toUpperCase().padStart(2, '0');
+}
+
+/* ---------- поиск объектов машины ---------- */
+function есть(о, имена) {
+  if (!о) return null;
+  for (const и of имена) if (о[и] !== undefined && о[и] !== null) return о[и];
+  return null;
+}
+let М = null;      // машина
+let К = null;      // кристалл 1 — задаёт такт
+
+function Машина() {
+  if (М) return М;
+  const корень = (typeof MK61 !== 'undefined') ? MK61 : window;
+  const кандидаты = ['em', 'Emulator', 'эмулятор', 'Эмулятор', 'машина', 'Машина'];
+  for (const имя of кандидаты) {
+    if (корень[имя]) { М = корень[имя]; break; }
+  }
+  if (!М && typeof MK61 !== 'undefined' && MK61.Emulator) {
+    try { М = new MK61.Emulator(); } catch (e) {}
+  }
+  if (!М && typeof Эмулятор === 'function') {
+    try { М = new Эмулятор(); } catch (e) {}
+  }
+  return М;
+}
+
+const ИМЕНА = {
+  1: ['IR2_1', 'ИР2_1', 'ir2_1', 'IR2_2_1'],
+  2: ['IR2_2', 'ИР2_2', 'ir2_2'],
+  3: ['IK1302', 'ИК1302', 'ik1302'],
+  4: ['IK1303', 'ИК1303', 'ik1303'],
+  5: ['IK1306', 'ИК1306', 'ik1306']
+};
+
+function Кристалл(номер) {
+  const м = Машина();
+  if (!м) return null;
+  return есть(м, ИМЕНА[номер]);
+}
+
+function Такт() {
+  const к = Кристалл(1);
+  if (!к) return 84;
+  const т = есть(к, ['microtick', 'микротакт', 'tick', 'такт']);
+  return (т === null) ? 84 : т;
+}
+
+/* ---------- таблицы адресации: 1:1 из emulator.html ---------- */
+const Адреса_страниц_памяти = [
+  [1,41],[1,83],[1,125],[1,167],[1,209],[1,251],
+  [2,41],[2,83],[2,125],[2,167],[2,209],[2,251],
+  [3,41],[4,41],[5,41]
+];
+const Перестановки = [
+  [ 1,2,3,4,5,14,13,12,6,7,8,9,10,11,0 ],
+  [10,11,6,7,2,3,4,5,0,1,14,13,12,8,9 ],
+  [14,13,12,10,11,6,7,8,9,4,5,0,1,2,3 ]
+];
+
+function Адрес_команды(номер, такт) {
+  const перестановка = (такт / 84 | 0) % 3;
+  const цел = номер / 7 | 0;
+  const ост = номер % 7;
+  const блок = Адреса_страниц_памяти[Перестановки[перестановка][цел]];
+  if (ост === 0) return [блок[0], блок[1]];
+  return [блок[0], блок[1] - 42 + ост * 6];
+}
+
+function Память(чип) {
+  const к = Кристалл(чип);
+  if (!к) return null;
+  return есть(к, ['M', 'м', 'mem', 'memory']);
+}
+
+function Записать(номер, код, такт) {
+  const [чип, а] = Адрес_команды(номер, такт);
+  const п = Память(чип);
+  if (!п) return false;
+  п[а]     = код >> 4;
+  п[а - 3] = код & 15;
+  return true;
+}
+
+function Считать(номер, такт) {
+  const [чип, а] = Адрес_команды(номер, такт);
+  const п = Память(чип);
+  if (!п) return null;
+  return п[а] * 16 + п[а - 3];
+}
+
+/* ---------- разбор текста программы ---------- */
+function Разобрать(текст) {
+  let t = текст
+    .replace(/#\s*\|\s*00\s*01\s*\d\d?\s*/g, '')
+    .replace(/\s+\|\s+/g, '.');
+  const слова = t.trim().split(/\s+/).filter(Boolean).slice(0, 105);
+  const команды = [];
+  for (let i = 0; i < слова.length; i++) {
+    let с = слова[i];
+    let номер = команды.length;
+    if (с.length > 2 && с[2] === '.') {
+      const г = с.slice(0, 2);
+      if (г[0] === 'A' || г[0] === '-' || г[0] === '.') {
+        номер = 100 + parseInt(г[1], 10);
+      } else if (/^\d\d$/.test(г)) {
+        номер = parseInt(г, 10);
+      }
+      с = с.slice(3);
+    }
+    const код = Код(с);
+    if (код === null) { команды.push(null); continue; }
+    команды.push([номер, код]);
+  }
+  return команды;
+}
+
+/* hex-путь из emulator.html: '-' и '.' заменяются на 'A' */
+function Код(с) {
+  const ч = parseInt(с.replace(/(\-|\.)/g, 'A'), 16);
+  return isNaN(ч) ? null : (ч & 0xFF);
+}
+
+/* ---------- действия ---------- */
+function Ввести() {
+  строки = [];
+  const м = Машина();
+  if (!м) { лог('Машина не найдена — нажми «Диагностика API»', 'нет'); return; }
+  const такт = Такт();
+  лог('Такт при записи :: ' + такт + ' → перестановка ' + ((такт / 84 | 0) % 3), 'инфо');
+  const команды = Разобрать(document.getElementById('поле').value);
+  let ок = 0, ошибок = 0;
+  const карта = [];
+  команды.forEach((к, индекс) => {
+    if (!к) { ошибок++; карта.push(индекс + ': не разобрано'); return; }
+    const [номер, код] = к;
+    if (Записать(номер, код, такт)) {
+      ок++;
+      const [чип, а] = Адрес_команды(номер, такт);
+      карта.push('ячейка ' + String(номер).padStart(2, '0') + ' = ' + hx(код) +
+                 ' → кристалл ' + чип + ', адрес ' + а +
+                 (номер !== индекс ? ' (адрес задан явно)' : ''));
+    } else { ошибок++; }
+  });
+  лог('Записано ' + ок + ', не разобрано ' + ошибок + '\n' + карта.join('\n'), ок ? 'ок' : 'нет');
+  Показать();
+}
+
+function Прочитать() {
+  строки = [];
+  const такт = Такт();
+  const команды = Разобрать(document.getElementById('поле').value);
+  const строки_вывода = [];
+  let совпало = 0, всего = 0;
+  команды.forEach((к, индекс) => {
+    if (!к) return;
+    const [номер, код] = к;
+    const ч = Считать(номер, такт);
+    всего++;
+    const метка = (ч === код) ? 'совпало' : 'РАСХОЖДЕНИЕ, ждали ' + hx(код);
+    if (ч === код) совпало++;
+    строки_вывода.push('ячейка ' + String(номер).padStart(2, '0') + ' :: ' + hx(ч) + ' — ' + метка);
+  });
+  лог('Чтение при такте ' + такт + ' · совпало ' + совпало + ' из ' + всего + '\n' +
+      строки_вывода.join('\n'), совпало === всего ? 'ок' : 'нет');
+  Показать();
+}
+
+function Фаза() {
+  строки = [];
+  const м = Машина();
+  if (!м) { лог('Машина не найдена', 'нет'); return; }
+  const к = Кристалл(1);
+  const tick = есть(м, ['tick', 'такт']) || есть(м, ['tick42', 'Тик42']);
+  if (typeof tick !== 'function') { лог('Нет функции такта — нажми «Диагностика API»', 'нет'); return; }
+  const имя = (tick === м.tick42 || tick === м.Тик42) ? 'tick42' : 'tick';
+  let n = 0;
+  for (; n < 5000; n++) {
+    const т = Такт();
+    if (т === 84) break;
+    tick.call(м);
+  }
+  лог('Доведено до такта ' + Такт() + ' за ' + n + ' вызовов ' + имя, 'ок');
+  Показать();
+}
+
+function Шаг() {
+  строки = [];
+  const м = Машина();
+  if (!м) return лог('Машина не найдена', 'нет');
+  const шаг = есть(м, ['step', 'шаг', 'Step', 'потакт']);
+  if (typeof шаг !== 'function') return лог('Нет step — нажми «Диагностика API»', 'нет');
+  const к1 = Кристалл(1);
+  const ак = есть(к1, ['AK', 'ак']);
+  шаг.call(м);
+  лог('Такт ' + Такт() + ' · AK ' + hx(ак) + ' · индикатор «' + Индикатор() + '»');
+  Показать();
+}
+
+function Прогон() {
+  строки = [];
+  const м = Машина();
+  if (!м) return лог('Машина не найдена', 'нет');
+  const tick = м.tick42 || м.Тик42;
+  if (typeof tick !== 'function') return лог('Нет tick42 — нажми «Диагностика API»', 'нет');
+  const к1 = Кристалл(1);
+  const ак = есть(к1, ['AK', 'ак']);
+  let прошлый = null, смена = 0;
+  const путь = [];
+  for (let i = 0; i < 3000; i++) {
+    tick.call(м);
+    const з = ак;
+    if (з !== прошлый) {
+      путь.push('цикл ' + i + ' :: AK ' + hx(з) + ' · индикатор «' + Индикатор() + '»');
+      прошлый = з;
+      if (++смена >= 24) break;
+    }
+  }
+  лог('Смен AK: ' + смена + '\n' + путь.join('\n'), 'инфо');
+  Показать();
+}
+
+function Индикатор() {
+  const м = Машина();
+  if (!м) return '—';
+  const ф = есть(м, ['indicatorString', 'Индикатор', 'indicator_str']);
+  if (typeof ф === 'function') { try { return ф.call(м); } catch (e) {} }
+  const и = есть(м, ['indicator', 'индикатор']);
+  if (Array.isArray(и)) {
+    const зн = '0123456789.-ЕГC L';
+    return и.map(х => зн[х] || ' ').join('');
+  }
+  return '—';
+}
+
+function Показать() {
+  document.getElementById('индикатор').textContent = Индикатор();
+}
+
+function Диагностика() {
+  строки = [];
+  const м = Машина();
+  if (!м) {
+    лог('MK61 :: ' + (typeof MK61) + '\n' +
+        'глобальные имена :: ' + Object.keys(window).filter(к =>
+          /MK|Em|эм|Эм|машин/i.test(к)).join(', '), 'нет');
+    return;
+  }
+  лог('API машины :: ' + Object.keys(м).join(', '));
+  for (let ч = 1; ч <= 5; ч++) {
+    const к = Кристалл(ч);
+    лог('кристалл ' + ч + ' :: ' + (к ? Object.keys(к).join(', ') : 'не найден'));
+  }
+  const п = Память(2);
+  лог('память кристалла 2 :: ' + (п ? ('длина ' + п.length) : 'не найдена'));
+}
+</script>
+</body>
+</html>
