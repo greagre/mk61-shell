@@ -659,9 +659,11 @@
   }
 
   /* ================= регистры ядра ================= */
+  /* порядок полей в ядре (сверху вниз): регистры 0…E,
+     стек T, Z, Y, X, X1, возвраты В_4…В_0, счётчик СК */
   var REG_L = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E'];
-  var ST_L  = ['X','Y','Z','T','X1'];
-  var RET_L = ['В0','В1','В2','В3','В4'];
+  var ST_L  = ['T','Z','Y','X','X1'];
+  var RET_L = ['В4','В3','В2','В1','В0'];
 
   function inputsOf(td){
     if (!td) return [];
@@ -803,8 +805,7 @@
   }
 
   function stepsOf(code){
-    var parts = String(code || '').trim().split(/\s+/).filter(Boolean);
-    return parts.length;
+    return String(code || '').trim().split(/\s+/).filter(Boolean).length;
   }
   function stepsWord(n){
     var a = n % 10, b = n % 100;
@@ -826,8 +827,7 @@
 
   function updateLibStatus(msg){
     var sel = selectedList().length;
-    $('libStatus').textContent = msg ||
-      ('выбрано ' + sel + ' из ' + programs.length);
+    $('libStatus').textContent = msg || ('выбрано ' + sel + ' из ' + programs.length);
     $('btnExport').disabled = sel === 0;
   }
 
@@ -898,7 +898,8 @@
         askText('Переименовать', 'Новое имя программы', p.name || '').then(function(v){
           if (v === null) return;
           p.name = v || p.name;
-          saveLib(); renderLib();
+          saveLib();
+          renderLib();
         });
       });
 
@@ -914,7 +915,8 @@
           if (!ok) return;
           programs = programs.filter(function(x){ return x !== p; });
           delete selected[p.id];
-          saveLib(); renderLib();
+          saveLib();
+          renderLib();
         });
       });
 
@@ -946,7 +948,7 @@
       def
     ).then(function(fname){
       if (fname === null) return;
-      fname = (fname || def).trim() || def;
+      fname = (fname || def).replace(/[\\/:*?"<>|]/g, '_').trim() || def;
       if (!/\.txt$/i.test(fname)) fname += '.txt';
 
       var text = '#MK61-PROGRAMS v1\n';
@@ -983,6 +985,15 @@
     return out.filter(function(p){ return p.code || p.name; });
   }
 
+  function pushProgram(src, name){
+    programs.push({
+      id: uniqueId(src.id || null),
+      name: name || src.name || 'Без имени',
+      code: String(src.code || '').replace(/\s+/g, ' ').trim(),
+      created: Date.now()
+    });
+  }
+
   function importText(text){
     var parsed = parseLib(text);
     if (!parsed.length){
@@ -994,73 +1005,65 @@
     programs.forEach(function(p){ byId[p.id] = 1; });
     var dups = parsed.filter(function(p){ return byId[p.id]; });
 
-    function addAll(skipDups, dupName){
-      var added = 0;
-      parsed.forEach(function(p){
-        var isDup = !!byId[p.id];
-        if (isDup && skipDups) return;
-        var nm = p.name || 'Без имени';
-        if (isDup && dupName) nm = dupName(nm);
-        programs.push({
-          id: uniqueId(isDup ? p.id : null),
-          name: nm,
-          code: String(p.code || '').replace(/\s+/g, ' ').trim(),
-          created: Date.now()
-        });
-        added++;
-      });
+    if (!dups.length){
+      parsed.forEach(function(p){ pushProgram(p, null); });
       saveLib();
       renderLib();
-      updateLibStatus('Добавлено: ' + added + ' из ' + parsed.length);
-    }
-
-    if (dups.length){
-      askChoice('Совпадение по ID',
-        'В библиотеке уже ' + (dups.length === 1 ? 'есть такая программа' : 'есть ' + dups.length + ' программ') +
-        ' с такими же ID. Что делать с ними?',
-        [{label:'Пропустить', value:'skip'}, {label:'Добавить копии', value:'add', primary:true}]
-      ).then(function(ans){
-        if (ans === null) return;
-
-        if (ans === 'skip'){ addAll(true, null); return; }
-
-        if (dups.length === 1){
-          var only = dups[0];
-          askText('Имя копии', 'Программа с этим ID уже есть. Как назвать добавляемую копию?',
-            (only.name || 'Без имени') + ' (копия)'
-          ).then(function(nn){
-            if (nn === null) return;
-            programs.push({
-              id: uniqueId(only.id),
-              name: nn || (only.name + ' (копия)'),
-              code: String(only.code || '').replace(/\s+/g, ' ').trim(),
-              created: Date.now()
-            });
-            var rest = parsed.filter(function(p){ return p !== only; });
-            var added = 1;
-            rest.forEach(function(p){
-              var isDup = !!byId[p.id];
-              if (isDup) return;
-              programs.push({
-                id: uniqueId(p.id),
-                name: p.name || 'Без имени',
-                code: String(p.code || '').replace(/\s+/g, ' ').trim(),
-                created: Date.now()
-              });
-              added++;
-            });
-            saveLib(); renderLib();
-            updateLibStatus('Добавлено: ' + added + ' из ' + parsed.length);
-          });
-          return;
-        }
-
-        addAll(false, function(nm){ return nm + ' (копия)'; });
-      });
+      updateLibStatus('Добавлено: ' + parsed.length + ' из ' + parsed.length);
       return;
     }
 
-    addAll(false, null);
+    askChoice('Совпадение по ID',
+      'В библиотеке уже ' + (dups.length === 1 ? 'есть такая программа' : 'есть ' + dups.length + ' программ') +
+      ' с такими же ID. Что делать с ними?',
+      [{label:'Пропустить', value:'skip'}, {label:'Добавить копии', value:'add', primary:true}]
+    ).then(function(ans){
+      if (ans === null) return;
+
+      if (ans === 'skip'){
+        var added0 = 0;
+        parsed.forEach(function(p){
+          if (byId[p.id]) return;
+          pushProgram(p, null);
+          added0++;
+        });
+        saveLib();
+        renderLib();
+        updateLibStatus('Добавлено: ' + added0 + ' из ' + parsed.length);
+        return;
+      }
+
+      if (dups.length === 1){
+        var only = dups[0];
+        askText('Имя копии',
+          'Программа с этим ID уже есть. Как назвать добавляемую копию?',
+          (only.name || 'Без имени') + ' (копия)'
+        ).then(function(nn){
+          if (nn === null) return;
+          pushProgram(only, nn || ((only.name || 'Без имени') + ' (копия)'));
+          var added1 = 1;
+          parsed.forEach(function(p){
+            if (p === only || byId[p.id]) return;
+            pushProgram(p, null);
+            added1++;
+          });
+          saveLib();
+          renderLib();
+          updateLibStatus('Добавлено: ' + added1 + ' из ' + parsed.length);
+        });
+        return;
+      }
+
+      var added2 = 0;
+      parsed.forEach(function(p){
+        if (byId[p.id]) pushProgram(p, (p.name || 'Без имени') + ' (копия)');
+        else pushProgram(p, null);
+        added2++;
+      });
+      saveLib();
+      renderLib();
+      updateLibStatus('Добавлено: ' + added2 + ' из ' + parsed.length);
+    });
   }
 
   /* ================= клавиатура ================= */
@@ -1138,7 +1141,8 @@
 
   /* ================= обновление экрана ================= */
   function setCoreStatus(msg){
-    $('coreStatus').textContent = msg || '';
+    var el = $('coreStatus');
+    if (el) el.textContent = msg || '';
   }
 
   function update(){
@@ -1158,15 +1162,15 @@
   }
 
   /* ================= загрузка ядра ================= */
-  function showDiag(msg){
-    setCoreStatus(msg);
+  function fail(msg){
+    setCoreStatus('Ядро не запустилось: ' + msg + '. Нажми «Обновить ядро».');
   }
 
   function fetchHtml(list, idx){
     idx = idx || 0;
     if (idx >= list.length){ fail('все источники недоступны'); return; }
     var one = list[idx];
-    showDiag('загружаю ядро: ' + one.name + '…');
+    setCoreStatus('загружаю ядро: ' + one.name + '…');
 
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 30000) : null;
@@ -1226,14 +1230,13 @@
     setTimeout(function(){ waitCore(n + 1); }, 250);
   }
 
-  function fail(msg){
-    setCoreStatus('Ядро не запустилось: ' + msg + '. Нажми «Обновить ядро».');
-  }
-
   /* ================= обработчики ================= */
   $('btnRead').addEventListener('click', function(){
     if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
-    if (!coreClickByText('Прочитать из памяти')){ setCoreStatus('кнопка «Прочитать из памяти» в ядре не найдена'); return; }
+    if (!coreClickByText('Прочитать из памяти')){
+      setCoreStatus('кнопка «Прочитать из памяти» в ядре не найдена');
+      return;
+    }
     setTimeout(function(){
       var f = coreField();
       if (f) $('prog').value = coreGetText(f);
@@ -1271,7 +1274,6 @@
   });
 
   $('btnExport').addEventListener('click', exportSelected);
-
   $('btnImport').addEventListener('click', function(){ $('fileIn').click(); });
 
   $('fileIn').addEventListener('change', function(ev){
