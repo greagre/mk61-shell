@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сверка ПЗУ по полям — v4</title>
+<style>
+:root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--card:#171a21;--line:#2a2f3a}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+button{background:#21262d;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;margin:0 6px 10px 0}
+button:active{background:#30363d}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.card.ok{border-color:var(--ok)}
+.card.fail{border-color:var(--fail)}
+.card.warn{border-color:var(--warn)}
+.t{font-weight:600;font-size:14px;margin-bottom:3px}
+.d{color:var(--muted);font-size:13px;word-break:break-word;line-height:1.6}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#79c0ff}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+th,td{border:1px solid var(--line);padding:4px 6px;text-align:left}
+th{color:var(--muted);font-weight:600}
+</style>
+</head>
+<body>
+<h1>Сверка ПЗУ по полям — v4</h1>
+<p class="sub">Наши таблицы байтовые (8/8/8), эталон из emulator.html упакован 7/7/8 и 16-битной микрокомандой. Сравниваем поля, а не числа.</p>
+<div>
+  <button id="btn-run">Сверить заново</button>
+  <button id="btn-cache">Сбросить кэш ПЗУ</button>
+  <button id="btn-copy">Скопировать отчёт</button>
+</div>
+<div id="out"></div>
+
+<script src="https://greagre.github.io/emulator/rom.js"></script>
+<script src="synchro.js"></script>
+<script src="microcommands.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var out = document.getElementById('out');
+  var lines = [];
+  var ЭТАЛОН = 'https://greagre.github.io/emulator/emulator.html';
+
+  function card(cls, title, html) {
+    var box = document.createElement('div');
+    box.className = 'card' + (cls ? ' ' + cls : '');
+    var t = document.createElement('div');
+    t.className = 't';
+    t.textContent = title;
+    box.appendChild(t);
+    if (html) {
+      var d = document.createElement('div');
+      d.className = 'd';
+      d.innerHTML = html;
+      box.appendChild(d);
+    }
+    out.appendChild(box);
+    lines.push('[' + (cls || 'info') + '] ' + title + (html ? ' :: ' + html.replace(/<[^>]*>/g, ' ') : ''));
+    return box;
+  }
+
+  function hex(v) {
+    return '0x' + (v >>> 0).toString(16).toUpperCase();
+  }
+
+  function тройкаБайтами(v) {
+    return [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff];
+  }
+
+  function тройкаПоЭталону(v) {
+    return [v & 0x7f, (v >>> 7) & 0x7f, (v >>> 14) & 0xff];
+  }
+
+  function поляТекст(a) {
+    return a.map(function (z) { return z; }).join(' / ');
+  }
+
+  function взятьПоле(объект, имена) {
+    if (!объект) return null;
+    for (var сч = 0; сч < имена.length; сч++) {
+      if (Array.isArray(объект[имена[сч]])) return объект[имена[сч]];
+    }
+    return null;
+  }
+
+  function сверитьКоманды(эталон) {
+    var наши = window.IK1302_MROM;
+    if (!наши || !эталон) {
+      card('fail', 'Команды (MROM)', 'нет одной из таблиц');
+      return;
+    }
+    var счёт = Math.min(256, эталон.length, наши.length);
+    var совпало = 0;
+    var примеры = [];
+    var поПолям = { a: 0, b: 0, c: 0 };
+
+    for (var сч = 0; сч < счёт; сч++) {
+      var наш = тройкаБайтами(наши[сч]);
+      var эта = тройкаПоЭталону(эталон[сч]);
+      var равно = наш[0] === эта[0] && наш[1] === эта[1] && наш[2] === эта[2];
+      if (равно) совпало++;
+      else if (примеры.length < 8) {
+        примеры.push('[' + сч + '] наш ' + hex(наши[сч]) + ' → ' + поляТекст(наш) +
+                     ' ≠ эталон ' + hex(эталон[сч]) + ' → ' + поляТекст(эта));
+      }
+      if (наш[0] === эта[0]) поПолям.a++;
+      if (наш[1] === эта[1]) поПолям.b++;
+      if (наш[2] === эта[2]) поПолям.c++;
+    }
+
+    var ок = совпало === счёт;
+    card(ок ? 'ok' : 'fail',
+      'Команды (MROM): ' + совпало + ' из ' + счёт + ' по полям',
+      'по байтам: первый ' + поПолям.a + '/' + счёт +
+      ', второй ' + поПолям.b + '/' + счёт +
+      ', третий ' + поПолям.c + '/' + счёт);
+    if (примеры.length) card('fail', 'Команды · первые расхождения', примеры.join('<br>'));
+  }
+
+  function сверитьМикрокоманды(эталон) {
+    var наши = window.IK1302_UROM;
+    if (!наши || !эталон) {
+      card('fail', 'Микрокоманды (UROM)', 'нет одной из таблиц');
+      return;
+    }
+    var счёт = Math.min(68, эталон.length, наши.length);
+    var совпало = 0;
+    var примеры = [];
+    for (var сч = 0; сч < счёт; сч++) {
+      var наш = наши[сч] & 0xffff;
+      var эта = эталон[сч] & 0xffff;
+      if (наш === эта) совпало++;
+      else if (примеры.length < 8) {
+        примеры.push('[' + сч + '] наш ' + hex(наши[сч]) + ' (мл.16 ' + hex(наш) + ') ≠ эталон ' + hex(эталон[сч]));
+      }
+    }
+    var ок = совпало === счёт;
+    card(ок ? 'ok' : 'fail', 'Микрокоманды (UROM): ' + совпало + ' из ' + счёт + ' по младшим 16 битам',
+      'старшие биты эталон не хранит, поэтому они не сравниваются');
+    if (примеры.length) card('fail', 'Микрокоманды · первые расхождения', примеры.join('<br>'));
+  }
+
+  function сверитьСинхро(эталон) {
+    var наши = window.IK1302_SROM;
+    if (!наши || !эталон) {
+      card('fail', 'Синхро (SROM)', 'нет одной из таблиц');
+      return;
+    }
+    var счёт = Math.min(наши.length, эталон.length);
+    var совпало = 0;
+    var примеры = [];
+    for (var сч = 0; сч < счёт; сч++) {
+      if (наши[сч] === эталон[сч]) совпало++;
+      else if (примеры.length < 8) {
+        примеры.push('[' + сч + '] наш ' + наши[сч] + ' ≠ эталон ' + эталон[сч]);
+      }
+    }
+    var ок = совпало === счёт;
+    card(ок ? 'ok' : 'fail', 'Синхро (SROM): ' + совпало + ' из ' + счёт,
+      'длины: наш ' + наши.length + ', эталон ' + эталон.length);
+    if (примеры.length) card('fail', 'Синхро · первые расхождения', примеры.join('<br>'));
+  }
+
+  function запустить() {
+    out.innerHTML = '';
+    lines = [];
+    card('ok', 'Версия страницы', 'v4 — сверка по полям');
+
+    if (typeof window.MK61ROM_загрузить !== 'function') {
+      card('fail', 'rom.js не подключился', 'нет функции MK61ROM_загрузить');
+      return;
+    }
+
+    window.MK61ROM_загрузить(ЭТАЛОН).then(function (rom) {
+      if (!rom) {
+        card('fail', 'Эталон не собран', 'rom.js вернул пусто');
+        return;
+      }
+      var ик = rom.ИК1302 || rom['ИК1302'];
+      if (!ик) {
+        card('fail', 'В эталоне нет ИК1302', 'поля: ' + Object.keys(rom).join(', '));
+        return;
+      }
+
+      var команды = взятьПоле(ик, ['команды', 'ПЗУ_команд', 'commands']);
+      var микро = взятьПоле(ик, ['микрокоманды', 'ПЗУ_микрокоманд', 'microcommands']);
+      var синхро = взятьПоле(ик, ['синхропрограммы', 'ПЗУ_синхропрограмм', 'synchro']);
+
+      card('ok', 'Эталон собран из emulator.html',
+        'команды ' + (команды ? команды.length : 'нет') +
+        ', микрокоманды ' + (микро ? микро.length : 'нет') +
+        ', синхро ' + (синхро ? синхро.length : 'нет'));
+
+      сверитьКоманды(команды);
+      сверитьМикрокоманды(микро);
+      сверитьСинхро(синхро);
+
+      card('ok', 'Готово', 'нажми «Скопировать отчёт» и пришли текст в чат');
+    }).catch(function (ошибка) {
+      card('fail', 'Ошибка загрузки эталона', String(ошибка && ошибка.message ? ошибка.message : ошибка));
+    });
+  }
+
+  document.getElementById('btn-run').addEventListener('click', запустить);
+  document.getElementById('btn-cache').addEventListener('click', function () {
+    try { localStorage.removeItem('mk61/rom/v1'); } catch (е) {}
+    window.MK61ROM = null;
+    out.innerHTML = '';
+    card('ok', 'Кэш ПЗУ сброшен', 'нажми «Сверить заново»');
+  });
+
+  document.getElementById('btn-copy').addEventListener('click', function () {
+    var текст = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(текст).then(function () {
+        document.getElementById('btn-copy').textContent = 'Скопировано';
+      });
+    } else {
+      var обл = document.createElement('textarea');
+      обл.value = текст;
+      document.body.appendChild(обл);
+      обл.select();
+      document.execCommand('copy');
+      document.body.removeChild(обл);
+      document.getElementById('btn-copy').textContent = 'Скопировано';
+    }
+  });
+
+  запустить();
+})();
+</script>
+</body>
+</html>
