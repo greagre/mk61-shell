@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стенд исполнения МК-61 — диагностика API</title>
+<style>
+:root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--card:#171a21;--line:#2a2f3a}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif}
+h1{font-size:19px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+button{background:#21262d;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;margin:0 6px 10px 0}
+button:active{background:#30363d}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.card.ok{border-color:var(--ok)}
+.card.fail{border-color:var(--fail)}
+.card.warn{border-color:var(--warn)}
+.t{font-weight:600;font-size:14px;margin-bottom:2px}
+.d{color:var(--muted);font-size:13px;word-break:break-word}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+pre{background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;font-size:12.5px;max-height:280px;margin:8px 0 0}
+</style>
+</head>
+<body>
+<h1>Стенд исполнения МК-61</h1>
+<p class="sub">Диагностика: что реально экспортируют synchro.js, microcommands.js, memory.js и mcu.js</p>
+<div>
+  <button id="btn-run">Проверить заново</button>
+  <button id="btn-copy">Скопировать отчёт</button>
+</div>
+<div id="out"></div>
+
+<script>
+(function () {
+  var ФАЙЛЫ = ['synchro.js', 'microcommands.js', 'memory.js', 'mcu.js'];
+  var out = document.getElementById('out');
+  var журнал = [];
+
+  function добавить(тип, заголовок, текст) {
+    var d = document.createElement('div');
+    d.className = 'card ' + (тип || '');
+    var t = document.createElement('div');
+    t.className = 't';
+    t.textContent = заголовок;
+    d.appendChild(t);
+    if (текст) {
+      var x = document.createElement('div');
+      x.className = 'd';
+      x.innerHTML = текст;
+      d.appendChild(x);
+    }
+    out.appendChild(d);
+    журнал.push('[' + (тип || 'info') + '] ' + заголовок + (текст ? ' — ' + текст.replace(/<[^>]+>/g, '') : ''));
+    return d;
+  }
+
+  function загрузить(имя) {
+    return new Promise(function (resolve) {
+      var s = document.createElement('script');
+      s.src = имя + '?v=' + Date.now();
+      var готово = false;
+      function финал(ок, таймаут) {
+        if (готово) return;
+        готово = true;
+        resolve({ файл: имя, ок: ок, таймаут: !!таймаут });
+      }
+      s.onload = function () { финал(true, false); };
+      s.onerror = function () { финал(false, false); };
+      setTimeout(function () { финал(false, true); }, 8000);
+      document.head.appendChild(s);
+    });
+  }
+
+  function методы(obj) {
+    var r = [];
+    for (var k in obj) {
+      try {
+        if (typeof obj[k] === 'function' && k !== 'constructor') r.push(k);
+      } catch (e) {}
+    }
+    return r;
+  }
+
+  async function запустить() {
+    out.innerHTML = '';
+    журнал = [];
+    var до = {};
+    Object.keys(window).forEach(function (k) { до[k] = 1; });
+
+    добавить('', 'Загрузка файлов', 'по одному; ошибка одного не мешает остальным');
+    for (var i = 0; i < ФАЙЛЫ.length; i++) {
+      var r = await загрузить(ФАЙЛЫ[i]);
+      if (r.ок) добавить('ok', 'Файл ' + r.файл, 'подключён');
+      else добавить('fail', 'Файл ' + r.файл, r.таймаут ? 'нет ответа за 8 секунд' : 'не загрузился (404 или ошибка внутри скрипта)');
+    }
+
+    var новые = Object.keys(window).filter(function (k) { return !до[k]; });
+    добавить('', 'Новые глобальные имена',
+      новые.length ? '<code>' + новые.join('</code>, <code>') + '</code>' : 'ничего нового не появилось');
+
+    var ожидания = { IK1302_SROM: 1152, IK1302_UROM: 68, IK1302_MROM: 256 };
+    Object.keys(ожидания).forEach(function (имя) {
+      var v = window[имя];
+      var ждём = ожидания[имя];
+      if (!Array.isArray(v)) {
+        добавить('fail', 'Таблица ' + имя, 'не найдена или не массив');
+        return;
+      }
+      if (v.length === ждём) добавить('ok', 'Таблица ' + имя, 'длина ' + v.length + ' — как ожидалось');
+      else добавить('fail', 'Таблица ' + имя, 'длина ' + v.length + ', ожидалось ' + ждём);
+    });
+
+    var ключи = ['ram', 'rom', 'mcu', 'key', 'step', 'takt', 'run', 'init', 'reset', 'load', 'exec', 'memory', 'synchro', 'micro', 'reg'];
+    var похоже = [];
+    новые.forEach(function (имя) {
+      var низ = имя.toLowerCase();
+      for (var j = 0; j < ключи.length; j++) {
+        if (низ.indexOf(ключи[j]) !== -1) { похоже.push(имя); break; }
+      }
+    });
+    добавить('warn', 'Похоже на API исполнения',
+      похоже.length ? '<code>' + похоже.join('</code>, <code>') + '</code>' : 'ничего похожего не нашлось');
+
+    var объекты = [];
+    новые.forEach(function (имя) {
+      var v = window[имя];
+      if (v && (typeof v === 'object' || typeof v === 'function')) {
+        var м = методы(v);
+        if (м.length) объекты.push(имя + ' (' + typeof v + '): ' + м.join(', '));
+      }
+    });
+    if (объекты.length) {
+      var d = добавить('', 'Объекты и их методы', 'что можно вызвать напрямую');
+      var pre = document.createElement('pre');
+      pre.textContent = объекты.join('\n');
+      d.appendChild(pre);
+      журнал.push('[info] Объекты и методы: ' + объекты.join(' | '));
+    } else {
+      добавить('warn', 'Объекты и их методы', 'объектов с методами среди новых имён нет');
+    }
+
+    var плашки = добавить('', 'Готово', 'нажми «Скопировать отчёт» и вставь его в чат');
+    плашки.style.opacity = '0.9';
+  }
+
+  document.getElementById('btn-run').addEventListener('click', function () { запустить(); });
+
+  document.getElementById('btn-copy').addEventListener('click', function () {
+    var b = this;
+    var текст = журнал.length ? журнал.join('\n') : 'Отчёт пуст — сначала нажми «Проверить заново»';
+    function готово() {
+      b.textContent = 'Скопировано';
+      setTimeout(function () { b.textContent = 'Скопировать отчёт'; }, 2000);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(текст).then(готово, function () { запасной(); });
+    } else {
+      запасной();
+    }
+    function запасной() {
+      var ta = document.createElement('textarea');
+      ta.value = текст;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); готово(); }
+      catch (e) { b.textContent = 'Не удалось'; setTimeout(function () { b.textContent = 'Скопировать отчёт'; }, 2000); }
+      document.body.removeChild(ta);
+    }
+  });
+
+  запустить();
+})();
+</script>
+</body>
+</html>
