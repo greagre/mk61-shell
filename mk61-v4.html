@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Полная машина МК-61 — стенд v4</title>
+<style>
+:root{--bg:#0f1115;--fg:#e7e9ec;--mut:#9aa3ad;--card:#171a21;--line:#2a2f3a;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--acc:#58a6ff}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;margin:6px 6px 0 0;cursor:pointer}
+button.sec{background:#30363d}
+button:disabled{opacity:.6}
+.row{padding:3px 0;font-size:14px;font-family:ui-monospace,monospace;word-break:break-word}
+.ok{color:var(--ok)}.fail{color:var(--fail)}.warn{color:var(--warn)}.info{color:var(--mut)}
+.hint{font-size:12px;color:var(--mut);margin-top:8px}
+</style>
+</head>
+<body>
+<h1>Полная машина МК-61 — стенд</h1>
+<div class="sub">v4 · три кристалла, два регистра сдвига, таблицы ПЗУ из Java-исходников</div>
+
+<div class="card">
+  <button id="run">Загрузить ПЗУ и прогнать</button>
+  <button id="copy" class="sec">Скопировать отчёт</button>
+  <div class="hint">Читает UCommands.java, MCommands.java и Synchro.java прямо с GitHub — сначала raw/master, потом jsDelivr, потом raw/main. Каждый адрес запрашивается с обходом кэша. Страница лежит по новому адресу, поэтому старый HTML из кэша взяться не может.</div>
+</div>
+
+<div class="card" id="log"></div>
+
+<script src="rom-java.js?v=4"></script>
+<script src="emulator.js?v=4"></script>
+<script>
+(function () {
+  "use strict";
+  var logEl = document.getElementById("log");
+  var lines = [];
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function add(kind, label, text) {
+    var row = document.createElement("div");
+    row.className = "row " + (kind || "info");
+    row.innerHTML = "[" + esc(kind) + "] " + esc(label) + (text ? " :: " + esc(text) : "");
+    logEl.appendChild(row);
+    lines.push("[" + kind + "] " + label + (text ? " :: " + text : ""));
+  }
+  function hex(n, w) {
+    if (n === undefined || n === null || isNaN(n)) return "н/д";
+    var s = (n >>> 0).toString(16).toUpperCase();
+    while (s.length < (w || 2)) s = "0" + s;
+    return "0x" + s;
+  }
+
+  add("ok", "Версия страницы", "v4 — новый адрес файла, кэш HTML исключён");
+  add("info", "rom-java.js", "версия " + (window.ROM_JAVA_VERSION || "не определена (старый файл из кэша)"));
+
+  if (window.ROM_JAVA_VERSION !== "3") {
+    add("warn", "Кэш", "загрузилась НЕ та версия rom-java.js — нужна версия 3 с обходом кэша и raw/master");
+  }
+  if (typeof ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ !== "function") {
+    add("fail", "rom-java.js", "не загрузился — функция ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ не найдена");
+    return;
+  }
+  if (typeof MK61 === "undefined" || !MK61.Emulator) {
+    add("fail", "emulator.js", "не загрузился — нет MK61.Emulator");
+    return;
+  }
+  add("ok", "Скрипты", "rom-java.js, emulator.js подключены");
+
+  document.getElementById("copy").onclick = function () {
+    var text = lines.join("\n");
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(function () {}, function () {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); document.body.removeChild(ta);
+      });
+    }
+  };
+
+  document.getElementById("run").onclick = async function () {
+    var btn = this;
+    btn.disabled = true;
+    try {
+      add("info", "Шаг", "читаю Java-исходники...");
+      var rom;
+      try {
+        rom = await ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ();
+      } catch (e) {
+        add("fail", "Загрузка ПЗУ", e.message);
+        add("info", "Что делать", "если везде HTTP 404 — проверь ветку репозитория pmk-android и путь к папке emulator");
+        btn.disabled = false;
+        return;
+      }
+
+      ПЗУ_ИЗ_JAVA_СВОДКА(rom).forEach(function (s) { add("ok", "Таблицы", s); });
+      ПЗУ_ИЗ_JAVA_РАЗРЯДНОСТЬ(rom).forEach(function (s) {
+        add(s.indexOf("ВНИМАНИЕ") >= 0 ? "warn" : "ok", "Разрядность", s);
+      });
+
+      var проблемы = MK61.проверкаТаблиц(rom);
+      if (проблемы.length) {
+        проблемы.forEach(function (p) { add("fail", "Проверка таблиц", p); });
+      } else {
+        add("ok", "Проверка таблиц", "все три кристалла укомплектованы");
+      }
+
+      var em = new MK61.Emulator(rom);
+      add("ok", "Машина", "ИК1302 + ИК1303 + ИК1306, IR2_1 + IR2_2, тик-цепь собрана");
+
+      /* Программа: 2 4 × 6 = */
+      var коды = [0x02, 0x04, 0x12, 0x06, 0x14];
+      em.loadProgram(коды);
+      add("info", "Программа", коды.map(function (c) { return hex(c); }).join(" "));
+
+      var импорт = false;
+      var цикловДо = 0;
+      for (var i = 0; i < 60 && !импорт; i++) {
+        em.tick42();
+        цикловДо++;
+        if (!em.pendingImport) импорт = true;
+      }
+      if (импорт) add("ok", "Импорт программы", "применён через " + цикловДо + " цикл(ов), страница " + ((em.IR2_1.microtick / 84) | 0));
+      else add("fail", "Импорт программы", "не применился за 60 циклов");
+
+      em.requestExport();
+      var ждали = 0;
+      for (var j = 0; j < 60 && !em.exportedCmds; j++) { em.tick42(); ждали++; }
+      if (em.exportedCmds) {
+        var прочит = em.exportedCmds.slice(0, 5);
+        var совпало = прочит.every(function (v, k) { return v === коды[k]; });
+        add(совпало ? "ok" : "fail", "Чтение из памяти",
+          прочит.map(function (c) { return hex(c); }).join(" ") +
+          (совпало ? " — совпало с вводом" : " — НЕ совпало, ждали " + коды.map(function (c) { return hex(c); }).join(" ")));
+      } else {
+        add("fail", "Чтение из памяти", "экспорт не сработал за 60 циклов");
+      }
+
+      var до = em.indicatorString();
+      add("info", "Индикатор до прогона", "«" + до + "»");
+
+      for (var p = 0; p < 40; p++) em.step();
+
+      var после = em.indicatorString();
+      add("info", "Индикатор после", "«" + после + "»");
+
+      if (после.indexOf("144") >= 0) {
+        add("ok", "ИТОГ", "2 4 × 6 = дало 144 — машина собралась целиком");
+      } else {
+        add("fail", "ИТОГ", "144 не появилось — смотри строки ниже");
+      }
+
+      add("info", "AK диспетчера", hex(em.IK1302.AK));
+      add("info", "R[36] / R[39] / R[41]", hex(em.IK1302.R[36]) + " / " + hex(em.IK1302.R[39]) + " / " + hex(em.IK1302.R[41]));
+      add("info", "AK математики", hex(em.IK1303.AK) + ", синхро " + em.IK1303.microtick);
+      add("info", "AK доп. функций", hex(em.IK1306.AK) + ", синхро " + em.IK1306.microtick);
+      add("info", "IR2_1 / IR2_2", em.IR2_1.microtick + " / " + em.IR2_2.microtick);
+
+      var снимок = em.regsDump();
+      var ключи = Object.keys(снимок);
+      add("info", "Регистры", ключи.slice(0, 8).map(function (k) {
+        return k + "=" + String(снимок[k]).trim();
+      }).join(" | "));
+      if (ключи.length > 8) {
+        add("info", "Регистры (дальше)", ключи.slice(8, 15).map(function (k) {
+          return k + "=" + String(снимок[k]).trim();
+        }).join(" | "));
+      }
+    } catch (e) {
+      add("fail", "Исключение", (e && e.message) ? e.message : String(e));
+    } finally {
+      btn.disabled = false;
+    }
+  };
+})();
+</script>
+</body>
+</html>
