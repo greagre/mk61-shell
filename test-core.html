@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>МК-61 · прогон ядра</title>
+<style>
+  :root{--bg:#0f1115;--panel:#161a21;--line:#252c36;--on:#7CFC9B;--bad:#ff7b72;--warn:#f0c674;--txt:#e8edf3;--muted:#8b98a8}
+  *{box-sizing:border-box}
+  body{margin:0;padding:14px;background:var(--bg);color:var(--txt);
+    font:14px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;max-width:760px;margin:0 auto}
+  h1{font-size:16px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:12px}
+  #out{display:flex;flex-direction:column;gap:6px}
+  .row{background:var(--panel);border:1px solid var(--line);border-radius:9px;
+    padding:8px 10px;display:flex;gap:8px;align-items:baseline}
+  .row .n{flex:0 0 auto;font-weight:700;font-size:12px;padding:1px 6px;border-radius:5px;
+    background:#202834;color:var(--muted);min-width:24px;text-align:center}
+  .row.ok .n{color:#0d1f15;background:var(--on)}
+  .row.bad{border-color:#5a2a2a}
+  .row.bad .n{color:#2a0808;background:var(--bad)}
+  .row.wait .n{color:#2a2208;background:var(--warn)}
+  .row .t{flex:1 1 auto}
+  .row .v{flex:0 0 auto;font-family:"Courier New",monospace;color:var(--muted);
+    font-size:12px;text-align:right;max-width:48%}
+  pre{margin:8px 0 0;background:#0d1015;border:1px solid var(--line);border-radius:9px;
+    padding:10px;overflow:auto;font-size:12px;color:#cfd9e6;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>МК-61 · прогон ядра</h1>
+<div class="sub">ПЗУ из emulator.html → MCU.loadRom → такты → нажатия по матрице из shell.html</div>
+<div id="out"></div>
+<pre id="dump">—</pre>
+
+<script src="rom-loader.js"></script>
+<script src="microcommands.js"></script>
+<script src="mcu.js"></script>
+<script src="memory.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var out = document.getElementById('out');
+  var dumpEl = document.getElementById('dump');
+  var номер = 0;
+
+  function строка(текст, значение, состояние) {
+    var row = document.createElement('div');
+    row.className = 'row' + (состояние ? ' ' + состояние : '');
+    var a = document.createElement('div'); a.className = 'n'; a.textContent = ++номер;
+    var b = document.createElement('div'); b.className = 't'; b.textContent = текст;
+    var c = document.createElement('div'); c.className = 'v';
+    c.textContent = значение == null ? '' : String(значение);
+    row.appendChild(a); row.appendChild(b); row.appendChild(c);
+    out.appendChild(row);
+    return row;
+  }
+  function ок(т, з) { return строка(т, з, 'ok'); }
+  function провал(т, з) { return строка(т, з, 'bad'); }
+  function ждёт(т, з) { return строка(т, з, 'wait'); }
+  function проверка(условие, т, з) { return условие ? ок(т, з) : провал(т, з); }
+
+  /* ---------- 1. что подключилось ---------- */
+  проверка(typeof window.MCU === 'function', 'mcu.js подключён', typeof window.MCU);
+  проверка(typeof window.Memory === 'function', 'memory.js подключён', typeof window.Memory);
+  проверка(Array.isArray(window.IK1302_UROM), 'IK1302_UROM из microcommands.js',
+    Array.isArray(window.IK1302_UROM) ? window.IK1302_UROM.length : 'нет');
+  проверка(Array.isArray(window.IK1302_MROM), 'IK1302_MROM из microcommands.js',
+    Array.isArray(window.IK1302_MROM) ? window.IK1302_MROM.length : 'нет');
+  проверка(typeof window.ЗАГРУЗИТЬ_ПЗУ === 'function', 'rom-loader.js подключён',
+    typeof window.ЗАГРУЗИТЬ_ПЗУ);
+
+  if (typeof window.ЗАГРУЗИТЬ_ПЗУ !== 'function' || typeof window.MCU !== 'function') {
+    ждёт('Дальше не идём', 'не хватает файлов ядра');
+    return;
+  }
+
+  /* ---------- 2. память как регистр сдвига ---------- */
+  var память = new Memory();
+  память.in = 7;
+  память.tick();
+  проверка(память.M[0] === 7 && память.microtick === 1,
+    'Memory.tick() записывает вход и сдвигает указатель',
+    'M[0]=' + память.M[0] + ' microtick=' + память.microtick);
+  проверка(window.MEM_SIZE === 252, 'размер памяти', window.MEM_SIZE);
+
+  /* ---------- 3. ПЗУ из emulator.html ---------- */
+  ЗАГРУЗИТЬ_ПЗУ().then(function (ПЗУ) {
+    ок('ПЗУ прочитано из emulator.html', Object.keys(ПЗУ).join(', '));
+
+    ПЗУ_СВОДКА(ПЗУ).forEach(function (с) {
+      строка('ПЗУ.' + с.микросхема, 'команд ' + с.команды +
+        ' · микрокоманд ' + с.микрокоманды +
+        ' · синхро ' + с.значений_синхро + ' (' + с.строк_синхро + ' строк)');
+    });
+
+    var rom = ПЗУ_ДЛЯ_MCU('ИК1302');
+    проверка(rom.synchro_rom.length >= 864,
+      'синхро-ПЗУ покрывает АСП до 0x5F',
+      rom.synchro_rom.length + ' значений');
+
+    /* ---------- 4. сверка двух независимых источников ---------- */
+    function сверить(имя, a, b) {
+      if (!Array.isArray(a) || !Array.isArray(b)) { ждёт('Сверка ' + имя, 'нет массива'); return; }
+      if (a.length !== b.length) {
+        ждёт('Сверка ' + имя, 'длины разные: ' + a.length + ' и ' + b.length);
+        return;
+      }
+      var первое = -1, разниц = 0;
+      for (var i = 0; i < a.length; i++) {
+        if ((a[i] | 0) !== (b[i] | 0)) { if (первое < 0) первое = i; разниц++; }
+      }
+      if (разниц === 0) ок('Сверка ' + имя, a.length + ' значений совпали');
+      else ждёт('Сверка ' + имя, 'расхождений ' + разниц + ', первое на ' + первое);
+    }
+    сверить('микрокоманд (UROM)', window.IK1302_UROM, rom.ucmd_rom);
+    сверить('команд (MROM)', window.IK1302_MROM, rom.cmd_rom);
+
+    /* ---------- 5. такты ---------- */
+    var mcu = new MCU();
+    // последний аргумент — модель: 3 в mcu.js означает ИК1303 (там клавиша
+    // не сбрасывается), поэтому для ИК1302 передаём 2
+    mcu.loadRom(rom.ucmd_rom, rom.cmd_rom, rom.synchro_rom, 2);
+    проверка(mcu.romReady(), 'MCU.loadRom принял все три таблицы', mcu.romReady());
+
+    var тактов = 0, максимум = 0, сбой = null;
+    try {
+      for (; тактов < 2000; тактов++) {
+        mcu.tick();
+        if (mcu.microtick > максимум) максимум = mcu.microtick;
+      }
+    } catch (е) { сбой = е.message; }
+    проверка(!сбой, '2000 тактов без исключений', сбой || 'ок');
+    проверка(максимум <= 167, 'microtick не выходит за 167', максимум);
+
+    /* ---------- 6. нажатия ---------- */
+    // матрица взята из shell.html, коды не выдуманы
+    function нажать(x, y) {
+      mcu.keyb_x = x;
+      mcu.keyb_y = y;
+      var предел = 400;
+      while (mcu.keyb_y !== 0 && предел-- > 0) mcu.tick();
+      return mcu.keyb_y === 0;
+    }
+
+    function снимок() {
+      return mcu.R.join(',') + '|' + mcu.ST.join(',') + '|' + mcu.S + '|' + mcu.S1;
+    }
+
+    var шаги = [['3', 5, 1], ['В↑', 11, 8], ['2', 4, 1], ['+', 2, 8]];
+    var принято = 0;
+    шаги.forEach(function (ш) {
+      var было = снимок();
+      var r = нажать(ш[1], ш[2]);
+      var стало = снимок();
+      if (r) принято++;
+      if (!r) провал('Нажатие «' + ш[0] + '» (' + ш[1] + ';' + ш[2] + ')', 'ядро не приняло клавишу');
+      else if (было === стало) ждёт('Нажатие «' + ш[0] + '» (' + ш[1] + ';' + ш[2] + ')',
+        'принято, состояние не изменилось');
+      else ок('Нажатие «' + ш[0] + '» (' + ш[1] + ';' + ш[2] + ')',
+        'принято, состояние изменилось');
+    });
+    проверка(принято === шаги.length, 'все ' + шаги.length + ' клавиши дошли до ядра',
+      принято + ' из ' + шаги.length);
+
+    /* ---------- 7. чего пока нельзя ---------- */
+    ждёт('Число на индикаторе', 'показания формирует Emulator.java — он ещё не перенесён');
+
+    /* ---------- дамп ---------- */
+    dumpEl.textContent =
+      'R:  ' + mcu.R.join(' ') + '\n' +
+      'ST: ' + mcu.ST.join(' ') + '\n' +
+      'S=' + mcu.S + ' S1=' + mcu.S1 + ' L=' + mcu.L + ' T=' + mcu.T + ' P=' + mcu.P +
+      '  AK=' + mcu.AK + ' ASP=' + mcu.ASP + ' MOD=' + mcu.MOD +
+      ' microtick=' + mcu.microtick + '\n' +
+      'запятые: ' + mcu.ind_comma.map(function (v) { return v ? 1 : 0; }).join('');
+  }).catch(function (е) {
+    провал('Загрузка ПЗУ', е.message);
+    dumpEl.textContent = 'проверка остановлена: ' + е.message + '\n' +
+      'если открыто через file:// — fetch запрещён, нужен http-сервер или GitHub Pages';
+  });
+})();
+</script>
+</body>
+</html>
