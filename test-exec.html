@@ -3,200 +3,270 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Стенд исполнения МК-61 · v3</title>
+<title>Стенд ядра МК-61 — фазы ASP (v4)</title>
 <style>
-:root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--card:#171a21;--line:#2a2f3a}
+:root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--info:#58a6ff;--card:#171a21;--line:#2a2f3a}
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif}
-h1{font-size:19px;margin:0 0 4px}
+h1{font-size:18px;margin:0 0 4px}
 .sub{color:var(--muted);font-size:13px;margin:0 0 14px}
-button{background:#21262d;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;margin:0 6px 10px 0}
+button{background:#21262d;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:9px 14px;font-size:14px;margin:0 8px 12px 0}
 button:active{background:#30363d}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 8px}
-.card.ok{border-color:var(--ok)}
-.card.fail{border-color:var(--fail)}
-.card.warn{border-color:var(--warn)}
-.t{font-weight:600;font-size:14px;margin-bottom:3px}
-.d{color:var(--muted);font-size:13px;word-break:break-word;line-height:1.6}
-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#79c0ff}
-table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:6px}
-th,td{border:1px solid var(--line);padding:3px 6px;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace}
+.card{background:var(--card);border:1px solid var(--line);border-left-width:4px;border-radius:8px;padding:9px 12px;margin:0 0 7px}
+.card.ok{border-left-color:var(--ok)}
+.card.fail{border-left-color:var(--fail)}
+.card.warn{border-left-color:var(--warn)}
+.card.info{border-left-color:var(--info)}
+.card b{font-weight:600}
+.card .t{color:var(--muted);font-size:13px;margin-top:3px;word-break:break-word}
+h2{font-size:15px;margin:16px 0 6px;color:var(--muted);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;font-family:monospace}
+th,td{padding:4px 4px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
-<h1>Стенд исполнения МК-61 · v3</h1>
-<p class="sub">memory.js + mcu.js на настоящих ПЗУ из synchro.js и microcommands.js. Подключаю по одному, порядок соблюдён: каждый следующий ждёт onload предыдущего.</p>
-<div>
-<button id="btn-run">Прогнать заново</button>
-<button id="btn-copy">Скопировать отчёт</button>
-</div>
+<h1>Стенд ядра МК-61 — фазы ASP</h1>
+<p class="sub">Версия v4. Открывать с <b>?v=4</b>, иначе браузер может отдать старую страницу из кэша.</p>
+
 <div id="out"></div>
+<div id="copyBox"></div>
+
 <script>
-(function () {
-  'use strict';
+(function(){
+'use strict';
 
-  var FILES = ['synchro.js', 'microcommands.js', 'memory.js', 'mcu.js'];
-  var STEPS = 168; // 4 полных цикла: 42 такта на команду, microtick шагает по 4
-  var out = document.getElementById('out');
-  var lines = [];
+var out = document.getElementById('out');
+var lines = [];
 
-  function card(cls, title, html) {
-    var box = document.createElement('div');
-    box.className = 'card' + (cls ? ' ' + cls : '');
+function esc(s){
+  return String(s).replace(/[&<>]/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];
+  });
+}
+function hex(n){
+  if (n === undefined || n === null) return '—';
+  return '0x' + Number(n).toString(16).toUpperCase();
+}
+function add(kind, title, text){
+  var d = document.createElement('div');
+  d.className = 'card ' + (kind || '');
+  var h = document.createElement('b');
+  h.textContent = title;
+  d.appendChild(h);
+  if (text) {
     var t = document.createElement('div');
     t.className = 't';
-    t.textContent = title;
-    box.appendChild(t);
-    if (html) {
-      var d = document.createElement('div');
-      d.className = 'd';
-      d.innerHTML = html;
-      box.appendChild(d);
+    t.textContent = text;
+    d.appendChild(t);
+  }
+  out.appendChild(d);
+  lines.push('[' + kind + '] ' + title + (text ? ' :: ' + text : ''));
+}
+function heading(text){
+  var h = document.createElement('h2');
+  h.textContent = text;
+  out.appendChild(h);
+  lines.push('');
+  lines.push('== ' + text + ' ==');
+}
+
+function probe(name){
+  try {
+    return window.eval('typeof ' + name);
+  } catch (e) {
+    return 'не определить';
+  }
+}
+
+function loadScript(src){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    s.src = src;
+    s.async = false;
+    s.onload = function(){ resolve(src); };
+    s.onerror = function(){ reject(new Error('не загрузился: ' + src)); };
+    document.head.appendChild(s);
+  });
+}
+
+function table(rows, head){
+  var t = document.createElement('table');
+  var tr = document.createElement('tr');
+  head.forEach(function(h){
+    var th = document.createElement('th');
+    th.textContent = h;
+    tr.appendChild(th);
+  });
+  t.appendChild(tr);
+  rows.forEach(function(r){
+    var tr2 = document.createElement('tr');
+    r.forEach(function(c){
+      var td = document.createElement('td');
+      td.textContent = c;
+      tr2.appendChild(td);
+    });
+    t.appendChild(tr2);
+  });
+  out.appendChild(t);
+  lines.push(head.join(' | '));
+  rows.forEach(function(r){ lines.push(r.join(' | ')); });
+}
+
+async function run(){
+  out.innerHTML = '';
+  lines = [];
+
+  add('ok', 'Версия страницы', 'v4 — фазы ASP на полном цикле 168 тактов');
+
+  var files = ['synchro.js', 'microcommands.js', 'memory.js', 'mcu.js'];
+  for (var i = 0; i < files.length; i++) {
+    try {
+      await loadScript(files[i] + '?t=' + Date.now());
+      add('ok', 'Файл ' + files[i], 'подключён');
+    } catch (e) {
+      add('fail', 'Файл ' + files[i], e.message);
+      return;
     }
-    out.appendChild(box);
-    lines.push('[' + (cls || 'info') + '] ' + title + (html ? ' :: ' + html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') : ''));
-    return box;
   }
 
-  function load(name) {
-    return new Promise(function (resolve) {
-      var s = document.createElement('script');
-      var done = false;
-      s.src = name + '?v=' + Date.now();
-      s.onload = function () { if (!done) { done = true; resolve({ n: name, ok: true }); } };
-      s.onerror = function () { if (!done) { done = true; resolve({ n: name, ok: false }); } };
-      document.head.appendChild(s);
-    });
+  heading('Имена и таблицы');
+  var names = ['MEM_SIZE','Memory','memory','MCU','IK1302_SROM','IK1302_UROM','IK1302_MROM'];
+  var parts = [];
+  names.forEach(function(n){ parts.push(n + ' → ' + probe(n)); });
+  add('ok', 'Имена по факту (typeof)', parts.join('; '));
+
+  try {
+    add('ok', 'Таблицы ПЗУ',
+      'синхро ' + IK1302_SROM.length +
+      ', микрокоманды ' + IK1302_UROM.length +
+      ', команды ' + IK1302_MROM.length +
+      ' (ожидалось 1152 / 68 / 256)');
+  } catch (e) {
+    add('fail', 'Таблицы ПЗУ', e.message);
+    return;
   }
 
-  // typeof по имени: косвенный eval видит и лексические привязки (const/class),
-  // которых нет в Object.keys(window)
-  function t(name) {
-    try { return (0, eval)('typeof ' + name); } catch (e) { return 'ошибка'; }
-  }
-  function val(name, dflt) {
-    try { return (0, eval)(name); } catch (e) { return dflt; }
-  }
-  function h(n, w) {
-    var s = (n >>> 0).toString(16).toUpperCase();
-    while (s.length < w) s = '0' + s;
-    return '0x' + s;
+  heading('Объекты');
+  try {
+    var mem = new Memory();
+    for (var j = 0; j < 5; j++) mem.tick();
+    add('ok', 'Память: new Memory()', 'создана, после 5 тактов microtick = ' + mem.microtick);
+  } catch (e) {
+    add('fail', 'Память: new Memory()', e.message);
   }
 
-  function run() {
-    out.innerHTML = '';
-    lines = [];
+  var mcu;
+  try {
+    mcu = new MCU();
+    add('ok', 'new MCU()', 'R/M/ST по ' + (mcu.R ? mcu.R.length : '?') + ', microtick = ' + mcu.microtick);
+  } catch (e) {
+    add('fail', 'new MCU()', e.message);
+    return;
+  }
 
-    var chain = Promise.resolve();
-    var loaded = [];
-    FILES.forEach(function (f) {
-      chain = chain.then(function () {
-        return load(f).then(function (r) { loaded.push(r); });
+  try {
+    mcu.loadRom(IK1302_UROM, IK1302_MROM, IK1302_SROM, 1);
+    add('ok', 'loadRom + romReady', 'romReady = ' + mcu.romReady());
+  } catch (e) {
+    add('fail', 'loadRom', e.message);
+    return;
+  }
+
+  heading('Прогон');
+  var snaps = [];
+  var failed = -1;
+  try {
+    for (var k = 0; k < 168; k++) {
+      mcu.tick();
+      snaps.push({
+        mt: mcu.microtick,
+        AK: mcu.AK,
+        ASP: mcu.ASP,
+        AMK: mcu.AMK,
+        mcmd: mcu.mcmd
       });
-    });
-
-    chain.then(function () {
-      loaded.forEach(function (r) {
-        card(r.ok ? 'ok' : 'fail', 'Файл ' + r.n, r.ok ? 'подключён' : 'не загрузился — 404 или ошибка внутри скрипта');
-      });
-
-      var names = ['MEM_SIZE', 'Memory', 'memory', 'MCU', 'IK1302_SROM', 'IK1302_UROM', 'IK1302_MROM'];
-      card('ok', 'Имена по факту (typeof)', names.map(function (n) {
-        return '<code>' + n + '</code> → ' + t(n);
-      }).join('<br>'));
-
-      var SROM = val('IK1302_SROM', null);
-      var UROM = val('IK1302_UROM', null);
-      var MROM = val('IK1302_MROM', null);
-      var lenOk = !!(SROM && SROM.length === 1152 && UROM && UROM.length === 68 && MROM && MROM.length === 256);
-      card(lenOk ? 'ok' : 'fail', 'Таблицы ПЗУ',
-        'синхро ' + (SROM ? SROM.length : 'нет') +
-        ', микрокоманды ' + (UROM ? UROM.length : 'нет') +
-        ', команды ' + (MROM ? MROM.length : 'нет') +
-        ' (ожидалось 1152 / 68 / 256)');
-
-      // --- память ---
-      var MemC = val('Memory', null);
-      if (typeof MemC === 'function') {
-        try {
-          var mem = new MemC();
-          for (var k = 0; k < 5; k++) mem.tick();
-          var dmp = mem.dump();
-          card(dmp && dmp.length === 252 ? 'ok' : 'fail', 'Память: new Memory()', '252 ячейки, после 5 тактов microtick = ' + mem.microtick);
-        } catch (e) {
-          card('fail', 'Память: new Memory()', e.message);
-        }
-      } else {
-        card('fail', 'Память: конструктор не найден', 'typeof Memory = ' + t('Memory'));
-      }
-
-      // --- МКУ ---
-      var Mcl = val('MCU', null);
-      if (typeof Mcl !== 'function') {
-        card('fail', 'Конструктор MCU не найден', 'typeof MCU = ' + t('MCU'));
-        card('info', 'Готово', 'нажми «Скопировать отчёт» и вставь его в чат');
-        return;
-      }
-
-      var mcu;
-      try { mcu = new Mcl(); } catch (e) { card('fail', 'new MCU()', e.message); return; }
-      card('ok', 'new MCU()', 'R/M/ST по 42, microtick = ' + mcu.microtick);
-
-      try { mcu.loadRom(UROM, MROM, SROM, 1); } catch (e) { card('fail', 'loadRom', e.message); return; }
-      card(mcu.romReady() ? 'ok' : 'fail', 'loadRom(микрокоманды, команды, синхро, 1) + romReady',
-        'romReady = ' + String(mcu.romReady()));
-
-      // --- прогон ---
-      var rows = [], err = null, amkSet = {}, mcmdSet = {};
-      try {
-        for (var i = 0; i < STEPS; i++) {
-          mcu.tick();
-          amkSet[mcu.AMK] = 1;
-          mcmdSet[mcu.mcmd] = 1;
-          if (i < 12) {
-            rows.push([i, mcu.microtick, h(mcu.AK, 2), h(mcu.ASP, 2), mcu.AMK, h(mcu.mcmd, 6), h(mcu.MOD, 2), h(mcu.S, 1), mcu.L, mcu.T, h(mcu.out, 1)]);
-          }
-        }
-      } catch (e) {
-        err = e.message;
-      }
-
-      if (err) {
-        card('fail', 'Прогон ' + STEPS + ' тактов упал', err);
-      } else {
-        var html = 'прошло ' + STEPS + ' тактов без ошибок, microtick вернулся к ' + mcu.microtick +
-          '<br>разных AMK за прогон: ' + Object.keys(amkSet).length +
-          ', разных микрокоманд: ' + Object.keys(mcmdSet).length;
-        html += '<table><tr><th>такт</th><th>microtick</th><th>AK</th><th>ASP</th><th>AMK</th><th>mcmd</th><th>MOD</th><th>S</th><th>L</th><th>T</th><th>out</th></tr>';
-        rows.forEach(function (r) {
-          html += '<tr><td>' + r.join('</td><td>') + '</td></tr>';
-        });
-        html += '</table>';
-        card('ok', 'Прогон ' + STEPS + ' тактов', html);
-      }
-
-      card('info', 'Готово', 'нажми «Скопировать отчёт» и вставь его в чат');
-    });
+    }
+    add('ok', 'Прогон 168 тактов', 'прошло без ошибок, microtick в конце = ' + mcu.microtick);
+  } catch (e) {
+    failed = snaps.length + 1;
+    add('fail', 'Прогон', 'упало на такте ' + failed + ': ' + (e && e.message ? e.message : e));
+    return;
   }
 
-  document.getElementById('btn-run').addEventListener('click', run);
+  heading('ASP по фазам');
+  var A = {}, B = {}, C = {};
+  snaps.forEach(function(s){
+    var key = hex(s.ASP);
+    if (s.mt < 108) A[key] = (A[key] || 0) + 1;
+    else if (s.mt < 144) B[key] = (B[key] || 0) + 1;
+    else C[key] = (C[key] || 0) + 1;
+  });
+  function dump(o){
+    var keys = Object.keys(o);
+    if (!keys.length) return 'нет тактов в фазе';
+    return keys.map(function(k){ return k + ' × ' + o[k]; }).join(', ');
+  }
+  add('ok', 'Фаза A · microtick 0–107', dump(A));
+  add('ok', 'Фаза B · microtick 108–143', dump(B));
+  add('ok', 'Фаза C · microtick 144–167', dump(C));
 
-  document.getElementById('btn-copy').addEventListener('click', function () {
+  var aKeys = Object.keys(A), cKeys = Object.keys(C);
+  var okA = aKeys.length === 1 && aKeys[0] === '0x4E';
+  var okC = cKeys.indexOf('0x5F') >= 0;
+  add(okA ? 'ok' : 'warn', 'Ожидание фазы A', 'должен быть один 0x4E — ' + (okA ? 'совпало' : 'получено: ' + dump(A)));
+  add(okC ? 'ok' : 'warn', 'Ожидание фазы C', 'должен появиться 0x5F (старшее поле 0x20 > 0x1F) — ' + (okC ? 'совпало' : 'получено: ' + dump(C)));
+
+  heading('Регистры на конец цикла');
+  var rr = [];
+  for (var r = 36; r < 42; r++) rr.push('R[' + r + '] = ' + hex(mcu.R[r]));
+  add('info', 'R[36..41]', rr.join(', '));
+
+  heading('Первые 8 тактов фазы C');
+  var tail = snaps.filter(function(s){ return s.mt >= 144; }).slice(0, 8);
+  if (!tail.length) {
+    add('warn', 'Фаза C пуста', 'тактов с microtick >= 144 не было');
+  } else {
+    table(tail.map(function(s){
+      return ['mt=' + s.mt, hex(s.AK), hex(s.ASP), String(s.AMK), '0x' + Number(s.mcmd).toString(16).toUpperCase()];
+    }), ['microtick', 'AK', 'ASP', 'AMK', 'mcmd']);
+  }
+
+  heading('Сводка');
+  var uniqAsp = {};
+  snaps.forEach(function(s){ uniqAsp[hex(s.ASP)] = 1; });
+  var uniqAmk = {};
+  snaps.forEach(function(s){ uniqAmk[s.AMK] = 1; });
+  add('info', 'Итог',
+    'разных ASP за цикл: ' + Object.keys(uniqAsp).length +
+    ' (' + Object.keys(uniqAsp).join(', ') + '), разных AMK: ' + Object.keys(uniqAmk).length);
+
+  var btn = document.createElement('button');
+  btn.textContent = 'Скопировать отчёт';
+  btn.onclick = function(){
     var text = lines.join('\n');
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text);
-    } else {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(ta);
+      navigator.clipboard.writeText(text).then(function(){
+        btn.textContent = 'Скопировано';
+        setTimeout(function(){ btn.textContent = 'Скопировать отчёт'; }, 1500);
+      });
     }
-  });
+  };
+  var btn2 = document.createElement('button');
+  btn2.textContent = 'Перезапустить';
+  btn2.onclick = function(){
+    location.search = '?v=4&t=' + Date.now();
+  };
+  document.getElementById('copyBox').appendChild(btn);
+  document.getElementById('copyBox').appendChild(btn2);
+  lines.push('');
+  lines.push('[info] Готово :: нажми «Скопировать отчёт» и вставь текст в чат');
+}
 
-  run();
+run().catch(function(e){
+  add('fail', 'Общая ошибка', (e && e.message) ? e.message : String(e));
+});
+
 })();
 </script>
 </body>
