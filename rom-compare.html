@@ -3,43 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Сверка ПЗУ ИК1302 — v4</title>
+<title>Сверка ПЗУ ИК1302 — v5</title>
 <style>
-:root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--card:#171a21;--line:#2a2f3a}
-*{box-sizing:border-box}
-body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif}
+body{margin:0;padding:16px;background:#0f1115;color:#e6e8eb;font:15px/1.45 -apple-system,Roboto,"Segoe UI",sans-serif}
 h1{font-size:18px;margin:0 0 4px}
-.sub{color:var(--muted);font-size:13px;margin:0 0 12px}
-button{background:#21262d;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px;margin:0 6px 10px 0}
+.sub{color:#9aa3ad;font-size:13px;margin:0 0 12px}
+button{background:#21262d;color:#e6e8eb;border:1px solid #2a2f3a;border-radius:8px;padding:8px 12px;font-size:14px;margin:0 6px 10px 0}
 button:active{background:#30363d}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 8px}
-.card.ok{border-color:var(--ok)}
-.card.fail{border-color:var(--fail)}
-.card.warn{border-color:var(--warn)}
+.card{background:#171a21;border:1px solid #2a2f3a;border-radius:10px;padding:10px 12px;margin:0 0 8px}
+.card.ok{border-color:#3fb950}
+.card.fail{border-color:#f85149}
+.card.warn{border-color:#d29922}
 .t{font-weight:600;font-size:14px;margin-bottom:3px}
-.d{color:var(--muted);font-size:13px;word-break:break-word;line-height:1.65}
-code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;color:#79c0ff}
-pre{background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:8px;overflow:auto;font-size:12px;max-height:300px}
+.d{color:#9aa3ad;font-size:13px;word-break:break-word;line-height:1.6}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;color:#79c0ff;font-size:12.5px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:6px}
+td,th{border-bottom:1px solid #2a2f3a;padding:3px 4px;text-align:left}
+th{color:#9aa3ad;font-weight:600}
 </style>
 </head>
 <body>
-<h1>Сверка ПЗУ ИК1302 · v4</h1>
-<p class="sub">Эталон вырезается из emulator.html (greagre/emulator) и сравнивается с нашим переносом из pmk-android</p>
+<h1>Сверка ПЗУ ИК1302 — v5</h1>
+<p class="sub">Эталон: raw.githubusercontent.com и jsDelivr. Наши таблицы: synchro.js, microcommands.js</p>
 <div>
-  <button id="btn-run">Сверить заново</button>
-  <button id="btn-cache">Сбросить кэш ПЗУ</button>
-  <button id="btn-copy">Скопировать отчёт</button>
+  <button id="run">Сверить заново</button>
+  <button id="copy">Скопировать отчёт</button>
 </div>
 <div id="out"></div>
-<script src="synchro.js"></script>
-<script src="microcommands.js"></script>
 <script>
 (function () {
   'use strict';
 
-  var BASE = 'https://greagre.github.io/emulator/emulator.html';
+  var ИСТОЧНИКИ = [
+    'https://raw.githubusercontent.com/greagre/emulator/main/emulator.html',
+    'https://cdn.jsdelivr.net/gh/greagre/emulator@main/emulator.html',
+    'https://raw.githubusercontent.com/greagre/emulator/master/emulator.html'
+  ];
+  var ИМЕНА = ['ИР2_1', 'ИР2_2', 'ИК1302', 'ИК1303', 'ИК1306', 'ВХ205'];
+
   var out = document.getElementById('out');
-  var lines = [];
+  var lines = ['Версия страницы :: v5 — источник raw/jsDelivr'];
 
   function card(cls, title, html) {
     var box = document.createElement('div');
@@ -55,170 +58,235 @@ pre{background:#0b0d11;border:1px solid var(--line);border-radius:8px;padding:8p
       box.appendChild(d);
     }
     out.appendChild(box);
-    lines.push('[' + (cls || 'info') + '] ' + title + (html ? ' :: ' + html.replace(/<[^>]*>/g, ' ') : ''));
+    lines.push('[' + (cls || 'info') + '] ' + title + (html ? ' :: ' + html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') : ''));
     return box;
   }
 
   function hex(v) {
-    if (v === undefined || v === null) return '—';
-    var s = (v >>> 0).toString(16).toUpperCase();
-    while (s.length < 6) s = '0' + s;
-    return '0x' + s;
+    if (typeof v !== 'number' || isNaN(v)) return String(v);
+    return '0x' + v.toString(16).toUpperCase();
   }
 
-  // Вырезает первый числовой массив после одного из ключей
-  function cutArray(text, keys) {
-    for (var i = 0; i < keys.length; i++) {
-      var idx = text.indexOf(keys[i]);
-      if (idx < 0) continue;
-      var open = text.indexOf('[', idx);
-      if (open < 0) continue;
-      var depth = 0, end = -1;
-      for (var p = open; p < text.length; p++) {
-        var c = text.charAt(p);
-        if (c === '[') depth++;
-        else if (c === ']') { depth--; if (depth === 0) { end = p; break; } }
+  /* Вырезает блок от "[" до парной "]" с учётом строк и вложенности. */
+  function вырезать(text, с_позиции) {
+    var начало = text.indexOf('[', с_позиции);
+    if (начало < 0) return null;
+    var глубина = 0, кавычка = null, экран = false;
+    for (var i = начало; i < text.length; i++) {
+      var c = text[i];
+      if (экран) { экран = false; continue; }
+      if (c === '\\') { экран = true; continue; }
+      if (кавычка) { if (c === кавычка) кавычка = null; continue; }
+      if (c === '"' || c === "'" || c === '`') { кавычка = c; continue; }
+      if (c === '[') глубина++;
+      else if (c === ']') {
+        глубина--;
+        if (глубина === 0) return text.slice(начало, i + 1);
       }
-      if (end < 0) continue;
-      var body = text.slice(open + 1, end);
-      var parts = body.split(',');
-      var arr = [];
-      for (var j = 0; j < parts.length; j++) {
-        var s = parts[j].trim();
-        if (!s) continue;
-        var n = /^0x/i.test(s) ? parseInt(s, 16) : parseInt(s, 10);
-        if (!isNaN(n)) arr.push(n);
-      }
-      if (arr.length) return { key: keys[i], data: arr };
     }
     return null;
   }
 
-  function loadText() {
-    return fetch(BASE + '?t=' + Date.now(), { cache: 'no-store' })
+  /* Ищет объявления "ИК1302.ПЗУ_команд = [ ... ]" по образцу rom.js. */
+  function найтиТаблицы(text) {
+    var шаблон = new RegExp('\\b(' + ИМЕНА.join('|') + ')\\s*\\.\\s*([A-Za-zА-Яа-я_0-9]+)\\s*=\\s*\\[', 'g');
+    var найдено = [], m;
+    while ((m = шаблон.exec(text)) !== null) {
+      var блок = вырезать(text, m.index);
+      if (!блок) continue;
+      var имя = m[1] + '.' + m[2];
+      if (найдено.some(function (x) { return x.имя === имя; })) continue;
+      найдено.push({ имя: имя, блок: m[1], поле: m[2], код: имя + ' = ' + блок + ';' });
+      шаблон.lastIndex = m.index + блок.length;
+    }
+    return найдено;
+  }
+
+  function собратьОбъект(таблицы) {
+    var шапка = 'var ' + ИМЕНА.map(function (n) { return n + ' = {}'; }).join(', ') + ';\n';
+    var тело = таблицы.map(function (t) { return t.код; }).join('\n');
+    var хвост = '\nreturn { ' + ИМЕНА.map(function (n) { return n + ': ' + n; }).join(', ') + ' };';
+    return new Function(шапка + тело + хвост)();
+  }
+
+  function скачать(url) {
+    return fetch(url + (url.indexOf('?') < 0 ? '?t=' : '&t=') + Date.now(), { cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.text();
       });
   }
 
-  function run() {
-    out.innerHTML = '';
-    lines = [];
-    card('ok', 'Версия страницы', '<b>v4</b> — сверка с распаковкой полей');
-
-    loadText().then(function (text) {
-      card('ok', 'emulator.html загружен', 'символов: ' + text.length);
-
-      var s = text.indexOf('ИК1302');
-      var e = text.indexOf('ИК1303');
-      if (e > s && s >= 0) text = text.slice(s, e);
-
-      var refCmd = cutArray(text, ['ПЗУ_команд', 'команды', 'commands']);
-      var refUro = cutArray(text, ['ПЗУ_микрокоманд', 'микрокоманды', 'microcommands']);
-      var refSyn = cutArray(text, ['ПЗУ_синхро', 'синхропрограммы', 'synchro']);
-
-      if (!refCmd) { card('fail', 'Команды в эталоне', 'массив не найден'); }
-      if (!refUro) { card('fail', 'Микрокоманды в эталоне', 'массив не найден'); }
-      if (!refSyn) { card('fail', 'Синхро в эталоне', 'массив не найден'); }
-
-      // --- команды (MROM) ---
-      if (refCmd) {
-        var R = refCmd.data, O = window.IK1302_MROM || [];
-        var okAll = 0, ok0 = 0, ok1 = 0, ok2 = 0, diffs = [];
-        var n = Math.min(R.length, O.length);
-        for (var i = 0; i < n; i++) {
-          var r0 = R[i] & 0x7F, r1 = (R[i] >>> 7) & 0x7F, r2 = (R[i] >>> 14) & 0xFF;
-          var o0 = O[i] & 0xFF, o1 = (O[i] >>> 8) & 0xFF, o2 = (O[i] >>> 16) & 0xFF;
-          if (r0 === o0) ok0++;
-          if (r1 === o1) ok1++;
-          if (r2 === o2) ok2++;
-          if (r0 === o0 && r1 === o1 && r2 === o2) okAll++;
-          else if (diffs.length < 8) {
-            diffs.push('[' + i + '] эталон ' + hex(R[i]) + ' = ' + r0 + '/' + r1 + '/' + r2 +
-              ' &nbsp; наш ' + hex(O[i]) + ' = ' + o0 + '/' + o1 + '/' + o2);
-          }
-        }
-        card(okAll === n ? 'ok' : 'fail', 'Команды (MROM): ' + okAll + ' из ' + n,
-          'ключ «' + refCmd.key + '», длина эталона ' + R.length + ', наша ' + O.length +
-          '<br>по полям: младшее ' + ok0 + ', среднее ' + ok1 + ', старшее ' + ok2);
-        if (diffs.length) card('fail', 'Команды · расхождения', diffs.join('<br>'));
-      }
-
-      // --- микрокоманды (UROM) ---
-      if (refUro) {
-        var RU = refUro.data, OU = window.IK1302_UROM || [];
-        var okU = 0, diffsU = [];
-        var nU = Math.min(RU.length, OU.length);
-        for (var u = 0; u < nU; u++) {
-          if ((RU[u] & 0xFFFF) === (OU[u] & 0xFFFF)) okU++;
-          else if (diffsU.length < 8) {
-            diffsU.push('[' + u + '] эталон ' + hex(RU[u] & 0xFFFF) + ' &nbsp; наш ' + hex(OU[u] & 0xFFFF) +
-              ' (полный наш ' + hex(OU[u]) + ')');
-          }
-        }
-        card(okU === nU ? 'ok' : 'fail', 'Микрокоманды (UROM): ' + okU + ' из ' + nU,
-          'ключ «' + refUro.key + '», длина эталона ' + RU.length + ', наша ' + OU.length + ', сравнение по младшим 16 битам');
-        if (diffsU.length) card('fail', 'Микрокоманды · расхождения', diffsU.join('<br>'));
-      }
-
-      // --- синхро ---
-      if (refSyn) {
-        var RS = refSyn.data, OS = window.IK1302_SROM || [];
-        var okS = 0, diffsS = [];
-        var nS = Math.min(RS.length, OS.length);
-        for (var k = 0; k < nS; k++) {
-          if (RS[k] === OS[k]) okS++;
-          else if (diffsS.length < 8) {
-            diffsS.push('[' + k + '] эталон ' + hex(RS[k]) + ' &nbsp; наш ' + hex(OS[k]));
-          }
-        }
-        card(okS === nS ? 'ok' : 'fail', 'Синхро (SROM): ' + okS + ' из ' + nS,
-          'ключ «' + refSyn.key + '», длина эталона ' + RS.length + ', наша ' + OS.length);
-        if (diffsS.length) card('fail', 'Синхро · расхождения', diffsS.join('<br>'));
-      }
-
-      card('ok', 'Готово', 'нажми «Скопировать отчёт» и пришли текст в чат');
-    }).catch(function (err) {
-      card('fail', 'emulator.html не загрузился', String(err && err.message ? err.message : err) +
-        '<br>проверь, что страница открыта по https и что файл доступен: ' +
-        '<code>https://greagre.github.io/emulator/emulator.html</code>');
+  function подключить(src) {
+    return new Promise(function (resolve) {
+      var s = document.createElement('script');
+      var done = false;
+      s.src = src + '?v=' + Date.now();
+      s.onload = function () { if (!done) { done = true; resolve(true); } };
+      s.onerror = function () { if (!done) { done = true; resolve(false); } };
+      document.head.appendChild(s);
     });
   }
 
-  document.getElementById('btn-run').addEventListener('click', run);
-
-  document.getElementById('btn-cache').addEventListener('click', function () {
-    var n = 0;
-    try {
-      for (var i = localStorage.length - 1; i >= 0; i--) {
-        var k = localStorage.key(i);
-        if (k && k.indexOf('mk61') >= 0) { localStorage.removeItem(k); n++; }
+  function сверитьMROM(наш, эталон) {
+    var n = Math.min(наш.length, эталон.length);
+    var ok = 0, bad = [], поля = [0, 0, 0];
+    for (var i = 0; i < n; i++) {
+      var a = наш[i], b = эталон[i];
+      var a0 = a & 0xFF, a1 = (a >>> 8) & 0xFF, a2 = (a >>> 16) & 0xFF;
+      var b0 = b & 0x7F, b1 = (b >>> 7) & 0x7F, b2 = (b >>> 14) & 0xFF;
+      if (a0 === b0) поля[0]++;
+      if (a1 === b1) поля[1]++;
+      if (a2 === b2) поля[2]++;
+      if (a0 === b0 && a1 === b1 && a2 === b2) ok++;
+      else if (bad.length < 10) {
+        bad.push({ i: i, наш: hex(a), эталон: hex(b), наше: [a0, a1, a2], эта: [b0, b1, b2] });
       }
-    } catch (e) {}
-    card('warn', 'Кэш ПЗУ', 'удалено ключей: ' + n + ' — теперь жми «Сверить заново»');
-  });
-
-  document.getElementById('btn-copy').addEventListener('click', function () {
-    var txt = lines.join('\n');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(txt).then(function () {
-        card('ok', 'Скопировано', 'текст отчёта в буфере обмена');
-      }).catch(function () { fallback(txt); });
-    } else fallback(txt);
-  });
-
-  function fallback(txt) {
-    var ta = document.createElement('textarea');
-    ta.value = txt;
-    document.body.appendChild(ta);
-    ta.select();
-    try { document.execCommand('copy'); card('ok', 'Скопировано', 'текст отчёта в буфере обмена'); }
-    catch (e) { card('fail', 'Копирование не сработало', 'выдели текст ниже вручную'); }
-    document.body.removeChild(ta);
+    }
+    return { ok: ok, всего: n, bad: bad, поля: поля };
   }
 
-  run();
+  function сверитьПростое(наш, эталон, маска) {
+    var n = Math.min(наш.length, эталон.length);
+    var ok = 0, bad = [];
+    for (var i = 0; i < n; i++) {
+      if ((наш[i] & маска) === (эталон[i] & маска)) ok++;
+      else if (bad.length < 10) bad.push({ i: i, наш: hex(наш[i]), эталон: hex(эталон[i]) });
+    }
+    return { ok: ok, всего: n, bad: bad };
+  }
+
+  function таблицаРасхождений(items, поля) {
+    var h = '<table><tr><th>#</th><th>Наше</th><th>Эталон</th>';
+    if (поля) h += '<th>Поля наши</th><th>Поля эталона</th>';
+    h += '</tr>';
+    items.forEach(function (x) {
+      h += '<tr><td>' + x.i + '</td><td>' + x.наш + '</td><td>' + x.эталон + '</td>';
+      if (поля) h += '<td>' + x.наше.join(' / ') + '</td><td>' + x.эта.join(' / ') + '</td>';
+      h += '</tr>';
+    });
+    return h + '</table>';
+  }
+
+  function запустить() {
+    out.innerHTML = '';
+    lines = ['Версия страницы :: v5 — источник raw/jsDelivr'];
+    card('ok', 'Версия страницы', 'v5 — эталон с raw.githubusercontent / jsDelivr, rom.js не требуется');
+    card('', 'Шаг 1', 'Скачиваю emulator.html эталона…');
+
+    var текст = null, работающий = null;
+    var цепь = Promise.resolve();
+    ИСТОЧНИКИ.forEach(function (url) {
+      цепь = цепь.then(function () {
+        if (текст) return null;
+        return скачать(url).then(function (t) {
+          if (t && t.length > 1000) { текст = t; работающий = url; }
+        }).catch(function () { /* пробуем следующий */ });
+      });
+    });
+
+    цепь.then(function () {
+      if (!текст) {
+        card('fail', 'emulator.html не скачался', 'Все адреса ответили ошибкой. Проверь, что файл есть в репозитории greagre/emulator и что сеть не блокирует raw.githubusercontent.com');
+        return;
+      }
+      card('ok', 'emulator.html скачан', работающий + ' — ' + текст.length + ' знаков');
+
+      var таблицы = найтиТаблицы(текст);
+      if (!таблицы.length) {
+        card('fail', 'Таблицы не найдены', 'Шаблон «ИК1302.ПЗУ_команд = [ … ]» не совпал ни разу');
+        return;
+      }
+      card('ok', 'Найдено объявлений: ' + таблицы.length,
+        таблицы.map(function (t) { return '<code>' + t.имя + '</code>'; }).join('<br>'));
+
+      var rom;
+      try {
+        rom = собратьОбъект(таблицы);
+      } catch (e) {
+        card('fail', 'Не удалось собрать ПЗУ', String(e && e.message || e));
+        return;
+      }
+
+      var схемы = Object.keys(rom).filter(function (k) { return rom[k] && typeof rom[k] === 'object'; });
+      схемы.forEach(function (схема) {
+        var поля = Object.keys(rom[схема]);
+        card('', 'Схема ' + схема, поля.map(function (поле) {
+          var v = rom[схема][поле];
+          var длина = Array.isArray(v) ? v.length : (v && typeof v === 'object' ? Object.keys(v).length : '—');
+          return '<code>' + поле + '</code> · ' + длина;
+        }).join('<br>') || 'полей нет');
+      });
+
+      var ИК1302 = rom['ИК1302'];
+      if (!ИК1302) { card('fail', 'В эталоне нет ИК1302', 'собранный объект не содержит нужной схемы'); return; }
+
+      var команд = null, микрокоманд = null, синхро = null;
+      Object.keys(ИК1302).forEach(function (поле) {
+        var v = ИК1302[поле];
+        if (!Array.isArray(v)) return;
+        if (v.length === 256 && !команд) команд = { имя: поле, данные: v };
+        else if (v.length === 68 && !микрокоманд) микрокоманд = { имя: поле, данные: v };
+        else if (v.length === 1152 && !синхро) синхро = { имя: поле, данные: v };
+      });
+
+      card('', 'Сопоставление по длинам',
+        'команды 256 → ' + (команд ? '<code>' + команд.имя + '</code>' : '<b>не найдено</b>') +
+        '<br>микрокоманды 68 → ' + (микрокоманд ? '<code>' + микрокоманд.имя + '</code>' : '<b>не найдено</b>') +
+        '<br>синхро 1152 → ' + (синхро ? '<code>' + синхро.имя + '</code>' : '<b>не найдено</b>'));
+
+      Promise.all([подключить('synchro.js'), подключить('microcommands.js')]).then(function (r) {
+        card(r[0] ? 'ok' : 'fail', 'Файл synchro.js', r[0] ? 'подключён' : 'не загрузился');
+        card(r[1] ? 'ok' : 'fail', 'Файл microcommands.js', r[1] ? 'подключён' : 'не загрузился');
+
+        var нашM = window.IK1302_MROM, нашU = window.IK1302_UROM, нашS = window.IK1302_SROM;
+        card(нашM ? 'ok' : 'fail', 'Наши таблицы',
+          'MROM ' + (нашM ? нашM.length : '—') + ', UROM ' + (нашU ? нашU.length : '—') + ', SROM ' + (нашS ? нашS.length : '—'));
+
+        if (команд && нашM) {
+          var m = сверитьMROM(нашM, команд.данные);
+          card(m.ok === m.всего ? 'ok' : 'fail', 'Команды (MROM): ' + m.ok + ' из ' + m.всего,
+            'совпало по младшему полю: ' + m.поля[0] + ' из ' + m.всего +
+            '<br>по среднему: ' + m.поля[1] + ' из ' + m.всего +
+            '<br>по старшему: ' + m.поля[2] + ' из ' + m.всего +
+            (m.bad.length ? таблицаРасхождений(m.bad, true) : ''));
+        } else {
+          card('warn', 'Команды (MROM)', 'сверить нечем: нет эталона или наших данных');
+        }
+
+        if (микрокоманд && нашU) {
+          var u = сверитьПростое(нашU, микрокоманд.данные, 0xFFFF);
+          card(u.ok === u.всего ? 'ok' : 'fail', 'Микрокоманды (UROM): ' + u.ok + ' из ' + u.всего + ' по младшим 16 битам',
+            u.bad.length ? таблицаРасхождений(u.bad, false) : 'все значения совпали');
+        } else {
+          card('warn', 'Микрокоманды (UROM)', 'сверить нечем: нет эталона или наших данных');
+        }
+
+        if (синхро && нашS) {
+          var s = сверитьПростое(нашS, синхро.данные, 0xFFFFFFFF);
+          card(s.ok === s.всего ? 'ok' : 'fail', 'Синхро (SROM): ' + s.ok + ' из ' + s.всего,
+            s.bad.length ? таблицаРасхождений(s.bad, false) : 'все значения совпали');
+        } else {
+          card('warn', 'Синхро (SROM)', 'сверить нечем: нет эталона или наших данных');
+        }
+
+        card('', 'Готово', 'нажми «Скопировать отчёт» и пришли текст в чат');
+      });
+    });
+  }
+
+  document.getElementById('run').addEventListener('click', запустить);
+  document.getElementById('copy').addEventListener('click', function () {
+    var текст = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(текст).then(function () { alert('Отчёт скопирован'); },
+        function () { alert('Не удалось скопировать — выдели текст вручную'); });
+    } else {
+      alert('Копирование недоступно в этом браузере');
+    }
+  });
+
+  запустить();
 })();
 </script>
 </body>
