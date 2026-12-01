@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Полная машина МК-61 — стенд v1</title>
+<title>Полная машина МК-61 — стенд v3</title>
 <style>
 :root{--bg:#0f1115;--fg:#e7e9ec;--mut:#9aa3ad;--card:#171a21;--line:#2a2f3a;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--acc:#58a6ff}
 *{box-sizing:border-box}
@@ -13,26 +13,26 @@ h1{font-size:18px;margin:0 0 4px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
 button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;margin:6px 6px 0 0;cursor:pointer}
 button.sec{background:#30363d}
+button:disabled{opacity:.6}
 .row{padding:3px 0;font-size:14px;font-family:ui-monospace,monospace;word-break:break-word}
 .ok{color:var(--ok)}.fail{color:var(--fail)}.warn{color:var(--warn)}.info{color:var(--mut)}
 .hint{font-size:12px;color:var(--mut);margin-top:8px}
-.mono{font-family:ui-monospace,monospace}
 </style>
 </head>
 <body>
 <h1>Полная машина МК-61 — стенд</h1>
-<div class="sub">v1 · три кристалла, два регистра сдвига, таблицы ПЗУ из Java-исходников</div>
+<div class="sub">v3 · три кристалла, два регистра сдвига, таблицы ПЗУ из Java-исходников</div>
 
 <div class="card">
   <button id="run">Загрузить ПЗУ и прогнать</button>
   <button id="copy" class="sec">Скопировать отчёт</button>
-  <div class="hint">Страница читает UCommands.java, MCommands.java и Synchro.java с raw.githubusercontent.com — прямо из исходников, без перепечатки чисел.</div>
+  <div class="hint">Читает UCommands.java, MCommands.java и Synchro.java прямо с GitHub — сначала raw/master, потом jsDelivr, потом raw/main. Каждый адрес запрашивается с обходом кэша.</div>
 </div>
 
 <div class="card" id="log"></div>
 
-<script src="rom-java.js"></script>
-<script src="emulator.js"></script>
+<script src="rom-java.js?v=3"></script>
+<script src="emulator.js?v=3"></script>
 <script>
 (function () {
   "use strict";
@@ -55,8 +55,12 @@ button.sec{background:#30363d}
     return "0x" + s;
   }
 
-  add("ok", "Версия страницы", "v1 — полная машина, ПЗУ из Java");
+  add("ok", "Версия страницы", "v3 — кэш скриптов обойдён, загрузчик с проверкой источника");
+  add("info", "rom-java.js", "версия " + (window.ROM_JAVA_VERSION || "не определена (старый файл из кэша)"));
 
+  if (window.ROM_JAVA_VERSION !== "3") {
+    add("warn", "Кэш", "загрузилась НЕ та версия rom-java.js — потяни страницу вниз для обновления или открой заново");
+  }
   if (typeof ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ !== "function") {
     add("fail", "rom-java.js", "не загрузился");
     return;
@@ -88,6 +92,7 @@ button.sec{background:#30363d}
         rom = await ПЗУ_ИЗ_JAVA_ЗАГРУЗИТЬ();
       } catch (e) {
         add("fail", "Загрузка ПЗУ", e.message);
+        add("info", "Что делать", "если везде HTTP 404 — проверь ветку репозитория pmk-android и путь к папке emulator");
         btn.disabled = false;
         return;
       }
@@ -117,7 +122,7 @@ button.sec{background:#30363d}
         em.tick42();
         if (!em.pendingImport) импорт = true;
       }
-      if (импорт) add("ok", "Импорт программы", "применён в цикле, страница " + ((em.IR2_1.microtick / 84) | 0));
+      if (импорт) add("ok", "Импорт программы", "применён, страница " + ((em.IR2_1.microtick / 84) | 0));
       else add("fail", "Импорт программы", "не применился за 60 циклов");
 
       em.requestExport();
@@ -132,7 +137,6 @@ button.sec{background:#30363d}
         add("fail", "Чтение из памяти", "экспорт не сработал");
       }
 
-      /* Прогон: крутим и смотрим, что делает машина */
       var до = em.indicatorString();
       add("info", "Индикатор до прогона", "«" + до + "»");
 
