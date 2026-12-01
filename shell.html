@@ -82,7 +82,7 @@
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
-    background:#0f1115;z-index:50}
+    background:#f2f4f7;z-index:50}
   #core.show{left:0;top:0;width:100vw;height:calc(100vh - 56px)}
   #coreBar{display:none;position:fixed;left:0;bottom:0;right:0;z-index:51;
     background:var(--panel);border-top:1px solid var(--line);
@@ -145,15 +145,16 @@
   ];
   var KEY = 'mk61_core_html_v4';
 
-  /* переоформление ядра при показе внутри оболочки.
-     Правила универсальные: в ядре структура — таблица #Общая_таблица,
-     внутри неё td#Калькулятор (корпус на картинке) и #Таблица_регистров. */
+  /* переоформление ядра при показе внутри оболочки — СВЕТЛАЯ тема.
+     В ядре структура: #Общая_таблица → td#Калькулятор (фото корпуса
+     и знакоместа индикатора) + #Таблица_регистров. Фотографию корпуса
+     и прозрачные клавиши скрываем, знакоместа оставляем. */
   var CORE_CSS = [
-    'html{overflow:auto!important;height:auto!important}',
-    'body{margin:0!important;padding:8px!important;background:#0f1115!important;' +
-      'color:#e8edf3!important;overflow:auto!important;' +
+    'html{overflow:auto!important;height:auto!important;background:#f2f4f7!important}',
+    'body{margin:0!important;padding:8px!important;background:#f2f4f7!important;' +
+      'color:#1a1d21!important;overflow:auto!important;' +
       'font-family:-apple-system,Roboto,Arial,sans-serif!important}',
-    /* главное: шаблон корпуса #_МК-61 объявлен инлайново как display:none,
+    /* шаблон корпуса #_МК-61 объявлен инлайново как display:none,
        а правило body>div с !important его перебивало — фотография всплывала */
     '#_МК-61{display:none!important}',
     'body>div:not(#_МК-61){display:block!important;width:auto!important;height:auto!important}',
@@ -165,6 +166,7 @@
     '#Калькулятор>div{display:block!important;width:auto!important;height:auto!important;' +
       'position:static!important}',
     '#Калькулятор img[src^="data:image/jpg"]{display:none!important}',
+    '#Калькулятор img[src^="data:image/png"]{display:none!important}',
     '#Калькулятор .прозр_кнопка,#Калькулятор .прозр_перекл{display:none!important}',
     '#Калькулятор .бел_т{display:none!important}',
     '#Калькулятор img[data-название^="Знакоместо_"]{position:static!important;' +
@@ -177,9 +179,10 @@
     '#Общая_таблица>tbody>tr{display:block!important;width:100%}',
     '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;' +
       'height:auto!important;border:0!important;padding:0!important;text-align:left!important}',
+    /* блок регистров — белая карточка */
     '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 8px!important;' +
-      'padding:8px!important;box-sizing:border-box!important;background:#161a21!important;' +
-      'border:1px solid #252c36!important;border-radius:12px!important}',
+      'padding:8px!important;box-sizing:border-box!important;background:#ffffff!important;' +
+      'border:1px solid #d3dae3!important;border-radius:12px!important}',
     '#Таблица_регистров>table,#Таблица_регистров>table>tbody{display:block!important;width:100%!important}',
     '#Таблица_регистров>table>tbody>tr{display:block!important;width:100%!important}',
     '#Таблица_регистров>table>tbody>tr>td{display:flex!important;flex-wrap:wrap!important;' +
@@ -190,22 +193,33 @@
     '#Таблица_регистров table table tr{display:flex!important;flex-wrap:wrap!important;gap:4px 10px!important}',
     '#Таблица_регистров table table td{display:flex!important;align-items:center!important;' +
       'gap:4px!important;padding:1px 0!important;border:0!important;text-align:left!important}',
+    /* поля регистров — как в бумажном справочнике: белые, с рамкой */
     '#Таблица_регистров input[type="text"]{width:88px!important;max-width:88px!important;' +
-      'height:22px!important;font-size:12px!important;padding:1px 4px!important;' +
-      'border-radius:5px!important;background:#0d1f15!important;color:#7CFC9B!important;' +
-      'border:1px solid #24352b!important;font-family:"Courier New",monospace!important}',
-    '.бел_т{font-size:12.5px!important;color:#cfd9e6!important;font-weight:600!important}',
-    'td{text-align:left!important;font-size:12px!important;color:#cbd6e2!important}',
-    'span{font-size:12px!important}',
-    '#Код{display:block!important;width:auto!important;height:150px!important;' +
-      'margin:0!important;padding:6px 8px!important;box-sizing:border-box!important;' +
-      'font-size:12.5px!important;line-height:1.45!important;background:#0d1015!important;' +
-      'color:#dfe8f2!important;border:1px solid #252c36!important;border-radius:10px!important}',
-    '#Код span{font-size:12.5px!important}',
-    'input[type="button"],button{font-size:12px!important;padding:5px 9px!important;' +
-      'border-radius:8px!important;margin:2px 3px 2px 0!important}',
-    'input[type="checkbox"],input[type="radio"]{margin:0 3px 0 0!important}',
-    'label{font-size:12px!important;color:#b9c6d6!important}'
+      'height:24px!important;font-size:13px!important;padding:1px 5px!important;' +
+      'border-radius:5px!important;background:#ffffff!important;color:#0b6b3a!important;' +
+      'border:1px solid #bcc5d0!important;font-family:"Courier New",monospace!important;' +
+      'font-weight:700!important}',
+    'th{color:#1f2933!important;background:#eef1f6!important;font-weight:700!important;' +
+      'border-color:#d3dae3!important}',
+    '.бел_т{font-size:13px!important;color:#1f2933!important;font-weight:700!important}',
+    'td{text-align:left!important;font-size:12.5px!important;color:#2a3138!important}',
+    'span{font-size:12.5px!important;color:#2a3138!important}',
+    /* поле кода программы — белое, чёрный текст */
+    '#Код{display:block!important;width:auto!important;height:170px!important;' +
+      'margin:0 0 8px!important;padding:8px 10px!important;box-sizing:border-box!important;' +
+      'font-size:13px!important;line-height:1.5!important;background:#ffffff!important;' +
+      'color:#14181d!important;border:1px solid #bcc5d0!important;border-radius:10px!important;' +
+      'font-family:"Courier New",monospace!important}',
+    '#Код span{font-size:13px!important;color:#14181d!important}',
+    /* кнопки ядра — светлые, с рамкой */
+    'input[type="button"],button{font-size:12.5px!important;padding:6px 10px!important;' +
+      'border-radius:8px!important;margin:2px 4px 2px 0!important;' +
+      'background:#e8edf3!important;color:#14181d!important;border:1px solid #bcc5d0!important}',
+    'input[type="button"]:active,button:active{background:#d7dee7!important}',
+    'input[type="text"]{background:#ffffff!important;color:#14181d!important;' +
+      'border:1px solid #bcc5d0!important}',
+    'input[type="checkbox"],input[type="radio"]{margin:0 4px 0 0!important}',
+    'label{font-size:12.5px!important;color:#3d4854!important}'
   ].join('');
 
   var frame = document.getElementById('core');
@@ -715,7 +729,7 @@
     var fld = coreField();
     var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v14</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v15</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · поле кода: ' + fldName +
       ' · нажатий ' + presses +
