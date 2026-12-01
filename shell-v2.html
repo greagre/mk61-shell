@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<!--
+  МК-61 · оболочка — КОПИЯ shell.html от 2 декабря 2026, 02:22 (МСК).
+  Точка возврата: shell.html в коммите c74bcbc (та версия, что нравится).
+
+  Что изменено относительно shell.html:
+  1) Карта символов MARKS приведена к порядку ядра:
+     10 «−», 11 «L», 12 «С», 13 «Г», 14 «Е».
+     Было: {10:'−', 11:'E', 12:'L', 13:'C', 14:' '} — из-за сдвига
+     вместо «ЕГГОГ» на индикаторе появлялось «8 CC0C …».
+  2) symOf: для разрядов 10–14 сначала берётся карта MARKS,
+     а alt знакоместа остаётся только запасным вариантом.
+
+  Больше ничего не тронуто.
+  Откат: открыть shell.html (коммит c74bcbc) — это рабочая версия.
+-->
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>МК-61 · оболочка (копия v2)</title>
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem('mk61_theme');
+    if (t === 'beige') t = 'mk61';
+    if (t !== 'light' && t !== 'dark' && t !== 'mk61') t = 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  }catch(e){}
+})();
+</script>
+<style>
+  :root[data-theme="light"]{
+    --bg:#F4F6F5; --panel:#FFFFFF; --frame:#C9D3CD; --text:#1B2A22; --muted:#63756B;
+    --lcd:#E8F0EA; --lcd-ink:#1B3B2A; --accent:#1F6B45;
+    --kF-bg:#F2CD55; --kF-tx:#1A1A1A; --kK-bg:#9CC2DE; --kK-tx:#101820;
+    --kNum-bg:#FFFFFF; --kNum-tx:#1B2A22; --kCtrl-bg:#3A3A3A; --kCtrl-tx:#F5F5F5;
+    --kCx-bg:#B8342A; --kCx-tx:#FFFFFF; --sub:#6B4A12;
+  }
+  :root[data-theme="dark"]{
+    --bg:#0E1411; --panel:#16211B; --frame:#2B3A31; --text:#D8E8DE; --muted:#7C8F84;
+    --lcd:#0A100C; --lcd-ink:#7CFFB2; --accent:#2E8B57;
+    --kF-bg:#C9A94A; --kF-tx:#12140F; --kK-bg:#5F8FAE; --kK-tx:#0B1014;
+    --kNum-bg:#2B3036; --kNum-tx:#EAEAEA; --kCtrl-bg:#1A1D20; --kCtrl-tx:#E8E8E8;
+    --kCx-bg:#A02C24; --kCx-tx:#FFFFFF; --sub:#E8C87A;
+  }
+  :root[data-theme="mk61"]{
+    --bg:#7A7A7A; --panel:#6B6B6B; --frame:#565656; --text:#F5F5F5; --muted:#DCDCDC;
+    --lcd:#0F2A14; --lcd-ink:#A6FF66; --accent:#E0B33C;
+    --kF-bg:#F0C94A; --kF-tx:#1A1A1A; --kK-bg:#8CB8D8; --kK-tx:#101820;
+    --kNum-bg:#F2F2F2; --kNum-tx:#111111; --kCtrl-bg:#252525; --kCtrl-tx:#F5F5F5;
+    --kCx-bg:#B8342A; --kCx-tx:#FFFFFF; --sub:#6B4A12;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  body{max-width:720px;margin:0 auto;padding:8px 8px 28px}
+
+  .topbar{display:flex;align-items:center;gap:8px;padding:8px 10px;
+    border:1px solid var(--frame);border-radius:12px;background:var(--panel);margin-bottom:8px}
+  .topbar__title{font:700 14px/1 system-ui,sans-serif;flex:none;white-space:nowrap}
+  .btn{height:32px;padding:0 10px;flex:none;border:1px solid var(--frame);border-radius:8px;
+    background:var(--panel);color:var(--text);font:500 13px/1.15 system-ui,sans-serif;
+    display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+    cursor:pointer;font-family:inherit}
+  .btn:active{transform:translateY(1px)}
+  .btn:disabled{opacity:.45}
+  .btn--primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn--stack{height:38px;white-space:normal;text-align:center;line-height:1.12;padding:0 9px}
+  .btn--mini{height:28px;font-size:12px;padding:0 8px}
+  .theme-btn{margin-left:auto;width:32px;height:32px;flex:none;border:1px solid var(--frame);
+    border-radius:8px;background:var(--panel);color:var(--text);font-size:16px;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start;margin-top:8px}
+  .tab{display:none}
+  .tab.show{display:block}
+
+  /* индикатор */
+  .lcd{background:var(--lcd);border:1px solid var(--frame);border-radius:12px;
+    padding:7px 8px;margin:0 0 6px;overflow:hidden}
+  .lcd__row{display:flex;justify-content:flex-end;gap:2px}
+  .dg{flex:1 1 0;min-width:0;text-align:center;font-family:"Courier New",monospace;
+    font-size:30px;font-weight:700;line-height:1.2;color:var(--muted);
+    border-radius:5px;padding:3px 0;position:relative}
+  .dg.on{color:var(--lcd-ink);text-shadow:0 0 10px rgba(120,255,140,.45)}
+  .dg i{font-style:normal;position:absolute;right:-1px;bottom:0;font-size:28px;line-height:1}
+  .dg i.off{opacity:0}
+
+  /* строка корпуса и режим углов */
+  .brandrow{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin:0 2px 6px}
+  .brand{font:600 11px/1 system-ui,sans-serif;letter-spacing:.6px;color:var(--muted);
+    text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .angles{display:flex;flex:none;border:1px solid var(--frame);border-radius:8px;
+    overflow:hidden;background:var(--panel)}
+  .ang{height:27px;padding:0 9px;border:0;border-right:1px solid var(--frame);
+    background:var(--panel);color:var(--muted);font:600 11px/1 system-ui,sans-serif;
+    cursor:pointer;font-family:inherit}
+  .ang:last-child{border-right:0}
+  .ang.on{background:var(--accent);color:#fff}
+
+  /* клавиатура */
+  #keys{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:8px}
+  .k{position:relative;border:1px solid var(--frame);border-radius:7px;
+    background:var(--kNum-bg);color:var(--kNum-tx);
+    padding:16px 1px 4px;font-size:22px;font-weight:700;line-height:1;
+    display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+    min-height:40px;font-family:inherit;cursor:pointer;overflow:hidden}
+  .k:active{transform:translateY(1px);filter:brightness(.95)}
+  .k .s{position:absolute;top:1px;left:1px;right:1px;font-size:12px;font-weight:600;
+    color:var(--sub);letter-spacing:0;line-height:1.1;text-align:center;
+    white-space:nowrap;overflow:hidden}
+  .k .d{position:absolute;bottom:1px;right:2px;font-size:9px;font-weight:600;
+    color:var(--sub);opacity:.9;line-height:1}
+  .k.f{background:var(--kF-bg);color:var(--kF-tx)}
+  .k.k{background:var(--kK-bg);color:var(--kK-tx)}
+  .k.fn{background:var(--kCtrl-bg);color:var(--kCtrl-tx)}
+  .k.cx{background:var(--kCx-bg);color:var(--kCx-tx)}
+  .k.f .s,.k.k .s,.k.fn .s{color:var(--kCtrl-tx)}
+  .k.f .s{color:#4A3A05}
+  .k.k .s{color:#0B2A38}
+
+  .card{background:var(--panel);border:1px solid var(--frame);border-radius:12px;
+    padding:8px;margin-bottom:8px}
+  .lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);
+    text-transform:uppercase;margin:0 0 5px}
+  .lbl:not(:first-child){margin-top:8px}
+  .rowhead{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin-bottom:6px}
+  .rowhead .lbl{margin:0}
+  .grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+  .cell{background:var(--bg);border:1px solid var(--frame);border-radius:6px;
+    padding:2px 5px;display:flex;justify-content:space-between;gap:4px;font-size:11px;
+    min-width:0}
+  .cell b{color:var(--muted);font-weight:600}
+  .cell span{color:var(--lcd-ink);font-family:"Courier New",monospace;font-weight:700;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .state{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .scell{background:var(--bg);border:1px solid var(--frame);border-radius:6px;
+    padding:3px 6px;display:flex;justify-content:space-between;gap:4px;font-size:11.5px;
+    min-width:0}
+  .scell b{color:var(--muted);font-weight:600;font-family:"Courier New",monospace;font-size:11px}
+  .scell span{color:var(--lcd-ink);font-family:"Courier New",monospace;font-weight:700;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* поле кода */
+  #progWrap{background:var(--panel);border:1px solid var(--frame);border-radius:12px;padding:8px}
+  #prog,#progCalc{width:100%;height:165px;resize:vertical;background:var(--bg);color:var(--text);
+    border:1px solid var(--frame);border-radius:9px;padding:7px 8px;
+    font-family:"Courier New",monospace;font-size:13.5px;line-height:1.5;
+    -webkit-appearance:none}
+  #progCalc{height:auto;min-height:243px;background:var(--panel)}
+  #prog::placeholder,#progCalc::placeholder{color:var(--muted)}
+  #progCalc.hl{border-color:var(--accent);box-shadow:inset 0 0 0 1px rgba(46,139,87,.25)}
+
+  .opts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
+  .opts label{display:inline-flex;align-items:center;gap:6px;font-size:12px;
+    color:var(--text);cursor:pointer}
+  .opts input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+  .numline{font-family:"Courier New",monospace;font-size:11.5px;color:var(--muted);
+    margin-top:6px;word-break:break-all}
+
+  /* лента нажатий в одну строку */
+  .logrow{display:flex;align-items:center;gap:6px;background:var(--panel);
+    border:1px solid var(--frame);border-radius:12px;padding:4px 6px;margin-bottom:8px}
+  .logrow .lbl{margin:0;flex:none}
+  .logline{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:4px;
+    overflow-x:auto;overflow-y:hidden;white-space:nowrap;min-height:24px;
+    scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+  .logline::-webkit-scrollbar{height:4px}
+  .logline::-webkit-scrollbar-thumb{background:var(--frame);border-radius:2px}
+  .chip{flex:none;background:var(--bg);border:1px solid var(--frame);border-radius:6px;
+    padding:2px 6px;font-size:12px;color:var(--muted);font-family:"Courier New",monospace}
+  .chip:last-child{color:var(--lcd-ink);border-color:var(--accent)}
+  .dot{flex:none;color:var(--muted);font-size:11px}
+
+  .pcard{border:1px solid var(--frame);border-radius:10px;background:var(--panel);
+    padding:8px;margin-bottom:8px}
+  .pcard__top{display:flex;gap:8px;align-items:center}
+  .pcard__cb{width:18px;height:18px;flex:none;accent-color:var(--accent);margin:0}
+  .pcard__name{font-weight:600;font-size:13px;flex:1 1 auto;min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pcard__meta{font-size:11px;color:var(--muted);flex:none}
+  .pcard__code{font-family:"Courier New",monospace;font-size:11.5px;margin:5px 0 6px;
+    word-break:break-all;color:var(--text);opacity:.85}
+  .pcard__acts{display:flex;gap:6px;flex-wrap:wrap}
+  .empty{padding:14px 10px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.5}
+  .status{font-size:11.5px;color:var(--muted);margin-top:8px;min-height:16px}
+
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;
+    align-items:center;justify-content:center;padding:16px;z-index:100}
+  .overlay.show{display:flex}
+  .dialog{background:var(--panel);border:1px solid var(--frame);border-radius:14px;
+    padding:14px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  .dialog__title{font-weight:700;font-size:14px;margin-bottom:7px}
+  .dlg-msg{font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:10px}
+  .dlg-input{width:100%;height:36px;border:1px solid var(--frame);border-radius:8px;
+    background:var(--bg);color:var(--text);padding:0 10px;font-size:13px;font-family:inherit}
+  .dialog__btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+
+  #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
+    background:#eef1f5;z-index:1}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar__title" id="tabTitle">Калькулятор</div>
+  <button class="btn" id="navA" type="button">Ядро</button>
+  <button class="btn" id="navB" type="button">Мои программы</button>
+  <button class="theme-btn" id="themeBtn" type="button" title="Оформление">◐</button>
+</header>
+
+<section class="tab show" id="tab-calc">
+  <div class="lcd"><div class="lcd__row" id="indCalc"></div></div>
+
+  <div class="brandrow">
+    <div class="brand">Электроника МК 61</div>
+    <div class="angles" id="angles">
+      <button class="ang" type="button" data-a="10">Р</button>
+      <button class="ang" type="button" data-a="11">ГРД</button>
+      <button class="ang" type="button" data-a="12">Г</button>
+    </div>
+  </div>
+
+  <div id="keys"></div>
+
+  <div class="logrow">
+    <div class="lbl">Нажатия</div>
+    <div class="logline" id="log"></div>
+    <button class="btn btn--mini" id="btnClearLog" type="button">Очистить</button>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Регистры и состояние</div>
+    <div class="state" id="stateCalc"></div>
+  </div>
+
+  <div class="card" id="progCard">
+    <div class="lbl">Программа</div>
+    <textarea id="progCalc" spellcheck="false" autocapitalize="off" autocorrect="off"
+      placeholder="Код программы: 02 04 0E 06 12 50"></textarea>
+    <div class="btnrow">
+      <button class="btn" id="btnReadCalc" type="button">Прочитать</button>
+      <button class="btn btn--primary" id="btnWriteCalc" type="button">Ввести в память</button>
+      <button class="btn" id="btnClearProg" type="button">Очистить</button>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optPlain" checked> Простой код</label>
+      <label><input type="checkbox" id="optHl" checked> Подсветка</label>
+      <label><input type="checkbox" id="optNum"> Числовые значения</label>
+    </div>
+    <div class="numline" id="numLine" style="display:none"></div>
+  </div>
+
+  <div class="btnrow">
+    <button class="btn" id="btnPwr" type="button">ВКЛ</button>
+    <button class="btn" id="btnReload" type="button">Обновить ядро</button>
+  </div>
+</section>
+
+<section class="tab" id="tab-core">
+  <div class="lcd"><div class="lcd__row" id="indCore"></div></div>
+
+  <div class="card">
+    <div class="lbl">Регистры</div>
+    <div class="grid5" id="regs"></div>
+    <div class="lbl">Стек</div>
+    <div class="grid5" id="stack"></div>
+    <div class="lbl">Возвраты</div>
+    <div class="grid5" id="rets"></div>
+    <div class="lbl">Счётчик команд</div>
+    <div class="grid5" id="cnt"></div>
+  </div>
+
+  <div id="progWrap">
+    <textarea id="prog" spellcheck="false" autocapitalize="off" autocorrect="off"
+      placeholder="Код программы: 02 04 0E 06 12 50"></textarea>
+  </div>
+  <div class="btnrow">
+    <button class="btn btn--stack" id="btnRead" type="button">Прочитать<br>из памяти</button>
+    <button class="btn btn--stack" id="btnWrite" type="button">Ввести<br>в память</button>
+    <button class="btn btn--stack" id="btnToLib" type="button">В мои<br>программы</button>
+  </div>
+  <div class="status" id="coreStatus"></div>
+</section>
+
+<section class="tab" id="tab-lib">
+  <div id="libList"></div>
+  <div class="btnrow">
+    <button class="btn" id="btnExport" type="button" disabled>Записать в файл</button>
+    <button class="btn" id="btnImport" type="button">Загрузить из файла</button>
+    <input type="file" id="fileIn" accept=".txt,text/plain" style="display:none">
+  </div>
+  <div class="status" id="libStatus">выбрано 0 из 0</div>
+</section>
+
+<iframe id="core" title="ядро эмулятора"></iframe>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <div class="dialog__title" id="dlgTitle"></div>
+    <div id="dlgBody"></div>
+    <div class="dialog__btns" id="dlgBtns"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  function $(id){ return document.getElementById(id); }
+
+  /* ================= темы ================= */
+  var THEME_SEQ = ['light','dark','mk61'];
+  var THEME_ICONS = {light:'◐', dark:'●', mk61:'▤'};
+  var THEME_NAMES = {light:'светлая', dark:'тёмная', mk61:'стандартная МК-61'};
+
+  function applyTheme(t){
+    if (t === 'beige') t = 'mk61';
+    if (THEME_SEQ.indexOf(t) < 0) t = 'light';
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('mk61_theme', t); } catch(e){}
+    var b = $('themeBtn');
+    if (b){ b.textContent = THEME_ICONS[t] || '◐'; b.title = 'Оформление: ' + (THEME_NAMES[t] || t); }
+  }
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'light');
+
+  $('themeBtn').addEventListener('click', function(){
+    var cur = document.documentElement.getAttribute('data-theme') || 'light';
+    var i = THEME_SEQ.indexOf(cur);
+    applyTheme(THEME_SEQ[(i + 1) % THEME_SEQ.length]);
+  });
+
+  /* ================= вкладки ================= */
+  var TITLES = {calc:'Калькулятор', core:'Ядро', lib:'Мои программы'};
+  var TAB_KEYS = ['calc','core','lib'];
+
+  function setTab(key){
+    if (!TITLES[key]) key = 'calc';
+    $('tabTitle').textContent = TITLES[key];
+    TAB_KEYS.forEach(function(k){
+      $('tab-' + k).classList.toggle('show', k === key);
+    });
+    var others = TAB_KEYS.filter(function(k){ return k !== key; });
+    var a = $('navA'), b = $('navB');
+    a.textContent = TITLES[others[0]];
+    b.textContent = TITLES[others[1]];
+    a.onclick = function(){ setTab(others[0]); };
+    b.onclick = function(){ setTab(others[1]); };
+    update();
+  }
+
+  /* ================= диалоги ================= */
+  var dlgResolve = null, dlgInput = null;
+
+  function openDialog(opts){
+    return new Promise(function(resolve){
+      dlgResolve = resolve;
+      $('dlgTitle').textContent = opts.title || '';
+      var body = $('dlgBody');
+      body.innerHTML = '';
+      dlgInput = null;
+
+      if (opts.message){
+        var p = document.createElement('div');
+        p.className = 'dlg-msg';
+        p.textContent = opts.message;
+        body.appendChild(p);
+      }
+      if (typeof opts.input === 'string'){
+        var inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'dlg-input';
+        inp.value = opts.input;
+        body.appendChild(inp);
+        dlgInput = inp;
+      }
+
+      var bar = $('dlgBtns');
+      bar.innerHTML = '';
+      (opts.buttons || [{label:'ОК', value:true}]).forEach(function(b){
+        var bt = document.createElement('button');
+        bt.type = 'button';
+        bt.className = 'btn' + (b.primary ? ' btn--primary' : '');
+        bt.textContent = b.label;
+        bt.addEventListener('click', function(){
+          var v = b.value;
+          if (v === '__input__') v = dlgInput ? dlgInput.value.trim() : '';
+          closeDialog(v);
+        });
+        bar.appendChild(bt);
+      });
+
+      $('overlay').classList.add('show');
+      if (dlgInput) setTimeout(function(){ try{ dlgInput.focus(); }catch(e){} }, 80);
+    });
+  }
+
+  function closeDialog(v){
+    $('overlay').classList.remove('show');
+    var r = dlgResolve;
+    dlgResolve = null;
+    dlgInput = null;
+    if (r) r(v);
+  }
+
+  function askText(title, message, value){
+    return openDialog({title:title, message:message, input:value || '', buttons:[
+      {label:'Отмена', value:null},
+      {label:'Сохранить', value:'__input__', primary:true}
+    ]});
+  }
+  function askChoice(title, message, buttons){
+    return openDialog({title:title, message:message, buttons:buttons});
+  }
+
+  /* ================= ядро: загрузка ================= */
+  var DIR = 'https://cdn.jsdelivr.net/gh/greagre/emulator@main/';
+  var SRC = [
+    {url:'./МК-61.html?v=2', name:'компактный'},
+    {url:'./emulator.html?v=9', name:'локально'},
+    {url:DIR+'emulator.html', name:'jsDelivr'}
+  ];
+  var KEY = 'mk61_core_html_v4';
+
+  var CORE_CSS = [
+    'html{overflow:auto!important;height:auto!important;background:#eef1f5!important}',
+    'body{margin:0!important;padding:4px 6px 6px!important;background:#eef1f5!important;' +
+      'color:#1a1d21!important;overflow:auto!important;font-size:11px!important;' +
+      'line-height:1.25!important;font-family:-apple-system,Roboto,Arial,sans-serif!important}',
+    '#_МК-61{display:none!important}',
+    'body>div:not(#_МК-61){display:block!important;width:auto!important;height:auto!important}',
+    '#каретка,#верхняя_часть,.прозр_кнопка,.прозр_перекл,.перекл{display:none!important}',
+    '#Калькулятор{display:block!important;width:auto!important;height:auto!important;' +
+      'min-height:0!important;padding:3px 5px!important;margin:0 0 4px!important;' +
+      'background:#e3ede4!important;border:1px solid #cfdcd2!important;' +
+      'border-radius:8px!important;line-height:0!important;text-align:left!important}',
+    '#Калькулятор>div{display:block!important;width:auto!important;height:auto!important;' +
+      'position:static!important}',
+    '#Калькулятор img[src^="data:image/jpg"]{display:none!important}',
+    '#Калькулятор img[src^="data:image/png"]{display:none!important}',
+    '#Калькулятор .прозр_кнопка,#Калькулятор .прозр_перекл{display:none!important}',
+    '#Калькулятор .бел_т{display:none!important}',
+    '#Калькулятор img[data-название^="Знакоместо_"]{position:static!important;' +
+      'display:inline-block!important;width:auto!important;height:22px!important;' +
+      'margin:0 1px!important;image-rendering:pixelated!important;' +
+      'vertical-align:middle!important}',
+    '#Калькулятор img[data-название^="Запятая_"]{display:none!important}',
+    '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;' +
+      'margin:0!important;border:0!important;background:none!important}',
+    '#Общая_таблица>tbody{display:block!important;width:100%!important}',
+    '#Общая_таблица>tbody>tr{display:block!important;width:100%!important}',
+    '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;' +
+      'height:auto!important;border:0!important;padding:0!important;text-align:left!important}',
+    '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 5px!important;' +
+      'padding:6px 7px!important;box-sizing:border-box!important;background:#ffffff!important;' +
+      'border:1px solid #d3dae3!important;border-radius:10px!important}',
+    '#Таблица_регистров>table{display:block!important;width:100%!important;' +
+      'border-collapse:collapse!important;border:0!important;margin:0!important}',
+    '#Таблица_регистров>table>tbody{display:grid!important;' +
+      'grid-template-columns:1fr 1fr 88px!important;' +
+      'grid-auto-rows:auto!important;gap:5px 6px!important;' +
+      'align-items:start!important;width:100%!important}',
+    '#Таблица_регистров>table>tbody>tr{display:contents!important}',
+    '#Таблица_регистров>table>tbody>tr>td{display:block!important;border:0!important;' +
+      'padding:0!important;text-align:left!important;box-sizing:border-box!important;' +
+      'float:none!important;min-width:0!important;width:auto!important;margin:0!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(1){display:none!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1){' +
+      'grid-column:1 / 3!important;grid-row:1!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4){' +
+      'grid-column:3!important;grid-row:1!important;display:flex!important;' +
+      'flex-direction:column!important;justify-content:flex-start!important;gap:4px!important;' +
+      'align-self:start!important;padding:0 0 0 6px!important;' +
+      'border-left:1px dashed #dde3ea!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4)>input[type="button"]{' +
+      'flex:0 0 auto!important;width:100%!important;min-width:0!important;' +
+      'height:24px!important;margin:0!important;padding:0 2px!important;' +
+      'border-radius:6px!important;font-size:10px!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2){' +
+      'grid-column:1!important;grid-row:2!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3){' +
+      'grid-column:2!important;grid-row:2!important;' +
+      'padding:0 0 0 8px!important;border-left:1px dashed #dde3ea!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1){' +
+      'grid-column:3!important;grid-row:2!important;' +
+      'padding:0 0 0 6px!important;border-left:1px dashed #dde3ea!important;' +
+      'font-size:0!important;align-self:start!important;margin:0!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1) input[type="text"]{' +
+      'width:100%!important;max-width:100%!important;height:20px!important;' +
+      'font-size:12px!important}',
+    '#Таблица_регистров table{border-collapse:collapse!important;border:0!important;' +
+      'margin:0!important;width:auto!important}',
+    '#Таблица_регистров table td{border:0!important;padding:0 3px 1px 0!important;' +
+      'text-align:left!important;font-size:10px!important;color:#2a3138!important;' +
+      'vertical-align:middle!important;white-space:nowrap!important;line-height:1.05!important}',
+    '#Таблица_регистров input[type="text"]{width:64px!important;max-width:64px!important;' +
+      'height:18px!important;font-size:11px!important;padding:0 3px!important;' +
+      'border-radius:4px!important;background:#fbfdfb!important;color:#0b6b3a!important;' +
+      'border:1px solid #c8d1da!important;font-family:"Courier New",monospace!important;' +
+      'font-weight:700!important;box-sizing:border-box!important}',
+    '#Код{display:block!important;width:auto!important;height:110px!important;' +
+      'margin:0 0 5px!important;padding:5px 7px!important;box-sizing:border-box!important;' +
+      'font-size:11px!important;line-height:1.45!important;background:#ffffff!important;' +
+      'color:#14181d!important;border:1px solid #bcc5d0!important;border-radius:8px!important;' +
+      'font-family:"Courier New",monospace!important;overflow:auto!important;' +
+      'white-space:pre-wrap!important}',
+    'input[type="button"],button{font-size:10.5px!important;padding:3px 8px!important;' +
+      'border-radius:6px!important;margin:0 3px 0 0!important;line-height:1.35!important;' +
+      'background:#e6ecf3!important;color:#14181d!important;border:1px solid #bcc5d0!important}',
+    'input[type="text"]{background:#ffffff!important;color:#14181d!important;' +
+      'border:1px solid #bcc5d0!important}',
+    'input[type="checkbox"],input[type="radio"]{margin:0 3px 0 0!important;' +
+      'width:13px!important;height:13px!important}',
+    'label{font-size:10.5px!important;color:#3d4854!important;margin:0 6px 0 0!important}'
+  ].join('');
+
+  var frame = $('core');
+  var win = null, doc = null, root = null, ready = false;
+  var presses = 0, srcName = '';
+  var pressLog = [];
+  var LOG_MAX = 100;
+
+  /* ================= режим углов ================= */
+  var ANG_KEY = 'mk61_angle';
+
+  function getAngle(){
+    var v = 12;
+    try { v = parseInt(localStorage.getItem(ANG_KEY) || '12', 10); } catch(e){}
+    return (v === 10 || v === 11 || v === 12) ? v : 12;
+  }
+
+  function renderAngle(){
+    var v = getAngle();
+    var box = $('angles');
+    if (!box) return;
+    var btns = box.querySelectorAll('.ang');
+    for (var i=0;i<btns.length;i++){
+      var a = parseInt(btns[i].getAttribute('data-a'), 10);
+      btns[i].classList.toggle('on', a === v);
+    }
+  }
+
+  function setAngle(v){
+    if (v !== 10 && v !== 11 && v !== 12) v = 12;
+    try { localStorage.setItem(ANG_KEY, String(v)); } catch(e){}
+    coreEval('Мера_угла = ' + v);
+    renderAngle();
+  }
+
+  (function(){
+    var box = $('angles');
+    if (!box) return;
+    box.addEventListener('click', function(ev){
+      var t = ev.target;
+      if (!t || !t.classList || !t.classList.contains('ang')) return;
+      var v = parseInt(t.getAttribute('data-a'), 10);
+      setAngle(v);
+      setCoreStatus('Режим углов: ' + (v === 10 ? 'радианы' : v === 11 ? 'грады' : 'градусы'));
+    });
+    renderAngle();
+  })();
+
+  /* ================= индикатор ================= */
+  /* Карта символов: порядок как в ядре —
+     0…9 цифры, 10 «−», 11 «L», 12 «С», 13 «Г», 14 «Е», 15 погашено.
+     Раньше здесь был сдвиг, из-за которого вместо «ЕГГОГ» рисовалось «8 CC0C …». */
+  var MARKS = {10:'−', 11:'L', 12:'С', 13:'Г', 14:'Е'};
+  var _digits = null, _map = null, _comma = null;
+
+  function coreEval(expr){ try { return win.eval(expr); } catch(e){ return undefined; } }
+
+  function vis(el){
+    if (!el) return false;
+    try { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+    catch(e){ return false; }
+  }
+
+  function digits(){
+    if (_digits) return _digits;
+    var d = null;
+    try { d = win && win.Цифры; } catch(e){}
+    if (Array.isArray(d) && d.length) { _digits = d; return d; }
+    d = coreEval('typeof Цифры !== "undefined" ? Цифры : null');
+    if (Array.isArray(d) && d.length) { _digits = d; return d; }
+    return null;
+  }
+
+  function digitMap(){
+    if (_map) return _map;
+    var d = digits();
+    if (!d) return null;
+    var m = {};
+    for (var i=0;i<d.length;i++){
+      var s = String(d[i] || '');
+      if (!s) continue;
+      m[s.length + '|' + s.slice(-64)] = i;
+    }
+    _map = m;
+    return m;
+  }
+
+  function commaPic(){
+    if (_comma) return _comma;
+    try { if (typeof win.Картинка_Запятая === 'string'){ _comma = win.Картинка_Запятая; return _comma; } } catch(e){}
+    var c = coreEval('typeof Картинка_Запятая !== "undefined" ? Картинка_Запятая : null');
+    if (typeof c === 'string'){ _comma = c; return c; }
+    return null;
+  }
+
+  function findRoot(){
+    if (!doc) return null;
+    var anchors = doc.querySelectorAll('[data-название="Знакоместо_0"], .разряд, .Знакоместо');
+    for (var i=0;i<anchors.length;i++){
+      var a = anchors[i];
+      if (!vis(a)) continue;
+      var p = a.parentNode;
+      while (p && p !== doc.body && p !== doc.documentElement){
+        if (p.querySelectorAll('[data-кнопка]').length >= 20) return p;
+        if (p.querySelectorAll('[data-название^="Знакоместо_"]').length >= 8) return p;
+        p = p.parentNode;
+      }
+    }
+    var kb = doc.querySelectorAll('[data-кнопка]');
+    for (var j=0;j<kb.length;j++){
+      if (!vis(kb[j])) continue;
+      var q = kb[j].parentNode;
+      while (q && q !== doc.body && q !== doc.documentElement){
+        if (q.querySelectorAll('[data-название^="Знакоместо_"]').length >= 8) return q;
+        q = q.parentNode;
+      }
+    }
+    return null;
+  }
+
+  function scopes(){
+    var out = [];
+    if (root) out.push(root);
+    if (doc) out.push(doc);
+    return out;
+  }
+
+  function pick(name){
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var list = sc[s].querySelectorAll('[data-название="' + name + '"]');
+      for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+      if (list.length) return list[0];
+    }
+    return null;
+  }
+
+  function pickBtn(x, y){
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var list = sc[s].querySelectorAll('[data-кнопка="' + x + ';' + y + '"]');
+      for (var i=0;i<list.length;i++) if (vis(list[i])) return list[i];
+      if (list.length) return list[0];
+    }
+    return null;
+  }
+
+  function srcOf(el){ return (el && (el.getAttribute('src') || el.src)) || ''; }
+
+  function fire(el, types){
+    if (!el) return;
+    for (var i=0;i<types.length;i++){
+      try { el.dispatchEvent(new win.MouseEvent(types[i], {bubbles:true, cancelable:true, view:win})); }
+      catch(e){ try { el.click(); } catch(_){} }
+    }
+  }
+
+  function corePress(x, y){
+    try {
+      if (win && typeof win.Нажатие_кнопки === 'function'){ win.Нажатие_кнопки(x, y); return true; }
+    } catch(e){}
+    return false;
+  }
+
+  function coreCall(fn){
+    try { if (win && typeof win[fn] === 'function'){ win[fn](); return true; } } catch(e){}
+    return false;
+  }
+
+  function press(x, y, label){
+    var el = pickBtn(x, y);
+    pressLog.push(label || ('(' + x + ';' + y + ')'));
+    if (pressLog.length > LOG_MAX) pressLog.shift();
+    renderLog();
+    if (!el){
+      if (corePress(x, y)){ presses++; setTimeout(update, 40); setTimeout(update, 220); }
+      else update();
+      return;
+    }
+    fire(el, ['mousedown','mouseup','click']);
+    presses++;
+    setTimeout(update, 40);
+    setTimeout(update, 220);
+  }
+
+  function collectZnamesta(){
+    var sc = scopes();
+    for (var s=0;s<sc.length;s++){
+      var all = sc[s].querySelectorAll('[data-название]');
+      var arr = [];
+      for (var i=0;i<all.length;i++){
+        var nm = all[i].getAttribute('data-название') || '';
+        var m = /^Знакоместо_(\d+)$/.exec(nm);
+        if (m) arr.push({n:+m[1], el:all[i]});
+      }
+      if (!arr.length) continue;
+      var visArr = [];
+      for (var v=0;v<arr.length;v++) if (vis(arr[v].el)) visArr.push(arr[v]);
+      var use = (visArr.length >= 8) ? visArr : arr;
+      use.sort(function(a,b){ return a.n - b.n; });
+      var out = [], seen = {};
+      for (var k=0;k<use.length;k++){
+        if (seen[use[k].n]) continue;
+        seen[use[k].n] = 1;
+        out.push(use[k]);
+      }
+      if (out.length >= 8) return out;
+    }
+    return [];
+  }
+
+  function idxOf(el, map){
+    var raw = srcOf(el);
+    if (!raw) return -1;
+    if (map){
+      var k = map[raw.length + '|' + raw.slice(-64)];
+      if (k !== undefined) return k;
+    }
+    var alt = (el.getAttribute('alt') || el.getAttribute('data-цифра') || '').trim();
+    if (/^[0-9]$/.test(alt)) return +alt;
+    return -1;
+  }
+
+  function readInd(){
+    var map = digitMap();
+    var list = collectZnamesta();
+    var out = [];
+    var cp = commaPic();
+
+    if (list.length){
+      for (var i=0;i<list.length;i++){
+        var el = list[i].el;
+        var zel = pick('Запятая_' + list[i].n);
+        out.push({
+          n: list[i].n,
+          idx: idxOf(el, map),
+          cell: el,
+          comma: !!(zel && cp && srcOf(zel) === cp)
+        });
+      }
+      return out;
+    }
+
+    for (var j=0;j<12;j++){
+      var c2 = pick('Знакоместо_' + j);
+      var z2 = pick('Запятая_' + j);
+      out.push({
+        n: j,
+        idx: c2 ? idxOf(c2, map) : -1,
+        cell: c2,
+        comma: !!(z2 && cp && srcOf(z2) === cp)
+      });
+    }
+    return out;
+  }
+
+  function symOf(c){
+    if (c.idx >= 0 && c.idx <= 9) return {ch:String(c.idx), lit:true};
+    if (c.idx >= 10 && c.idx <= 14){
+      /* сначала карта ядра, alt знакоместа — только запасной вариант */
+      var alt = c.cell ? (c.cell.getAttribute('alt') || '').trim() : '';
+      return {ch: MARKS[c.idx] || alt || '·', lit:true};
+    }
+    if (c.idx === 15) return {ch:'8', lit:false};
+    var alt2 = c.cell ? (c.cell.getAttribute('alt') || '').trim() : '';
+    if (alt2) return {ch:alt2.slice(0,1), lit:true};
+    return {ch:'8', lit:false};
+  }
+
+  function renderIndInto(box, cells){
+    if (!box) return;
+    if (box.childNodes.length !== cells.length){
+      box.innerHTML = '';
+      for (var i=0;i<cells.length;i++){
+        var d = document.createElement('div');
+        d.className = 'dg';
+        d.innerHTML = '8<i class="off">,</i>';
+        box.appendChild(d);
+      }
+    }
+    for (var j=0;j<cells.length;j++){
+      var el = box.childNodes[j];
+      if (!el) continue;
+      var sym = symOf(cells[j]);
+      el.className = 'dg' + (sym.lit ? ' on' : '');
+      if (el.firstChild) el.firstChild.nodeValue = sym.ch || ' ';
+      if (el.lastChild && el.lastChild.className !== undefined){
+        el.lastChild.className = cells[j].comma ? '' : 'off';
+      }
+    }
+  }
+
+  /* ================= регистры ядра ================= */
+  var REG_L = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E'];
+  var ST_L  = ['T','Z','Y','X','X1'];
+  var RET_L = ['В4','В3','В2','В1','В0'];
+  var STATE_LABELS = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E',
+    'T','Z','Y','X','X1','B_4','B_3','B_2','B_1','B_0','СК'];
+
+  function inputsOf(td){
+    if (!td) return [];
+    return Array.prototype.slice.call(td.querySelectorAll('input[type="text"], input:not([type])'));
+  }
+
+  function readCoreState(){
+    if (!doc) return null;
+    var box = doc.getElementById('Таблица_регистров');
+    if (!box) return null;
+    var tb = box.querySelector('table');
+    if (!tb || !tb.tBodies || !tb.tBodies[0]) return null;
+    var rows = tb.tBodies[0].rows;
+    var r1 = rows[1], r2 = rows[2];
+    if (!r1 || !r1.cells || r1.cells.length < 3) return null;
+    var c = r1.cells;
+    return {
+      regs: inputsOf(c[0]),
+      stack: inputsOf(c[1]),
+      rets: inputsOf(c[2]),
+      cnt: r2 && r2.cells ? inputsOf(r2.cells[0]) : []
+    };
+  }
+
+  function fillGrid(box, arr, labels){
+    if (!box) return;
+    if (box.childNodes.length !== arr.length){
+      box.innerHTML = '';
+      for (var i=0;i<arr.length;i++){
+        var d = document.createElement('div');
+        d.className = 'cell';
+        var b = document.createElement('b');
+        b.textContent = labels[i] || ('#' + (i + 1));
+        var s = document.createElement('span');
+        s.textContent = '—';
+        d.appendChild(b);
+        d.appendChild(s);
+        box.appendChild(d);
+      }
+    }
+    for (var j=0;j<arr.length;j++){
+      var cell = box.childNodes[j];
+      if (!cell) continue;
+      var span = cell.querySelector('span');
+      if (!span) continue;
+      var v = arr[j].value;
+      span.textContent = (v === '' || v == null) ? '—' : String(v);
+    }
+  }
+
+  function renderRegs(){
+    var st = readCoreState();
+    if (!st){
+      fillGrid($('regs'), [], []);
+      fillGrid($('stack'), [], []);
+      fillGrid($('rets'), [], []);
+      fillGrid($('cnt'), [], []);
+      return;
+    }
+    fillGrid($('regs'), st.regs, REG_L);
+    fillGrid($('stack'), st.stack, ST_L);
+    fillGrid($('rets'), st.rets, RET_L);
+    fillGrid($('cnt'), st.cnt, ['СК']);
+  }
+
+  function renderState(){
+    var box = $('stateCalc');
+    if (!box) return;
+    var st = readCoreState();
+    var vals = [];
+    if (st){
+      st.regs.forEach(function(i){ vals.push(i.value); });
+      st.stack.forEach(function(i){ vals.push(i.value); });
+      st.rets.forEach(function(i){ vals.push(i.value); });
+      st.cnt.forEach(function(i){ vals.push(i.value); });
+    }
+    var n = STATE_LABELS.length;
+    if (box.childNodes.length !== n){
+      box.innerHTML = '';
+      for (var i=0;i<n;i++){
+        var d = document.createElement('div');
+        d.className = 'scell';
+        var b = document.createElement('b');
+        b.textContent = STATE_LABELS[i] + ':';
+        var s = document.createElement('span');
+        s.textContent = '—';
+        d.appendChild(b);
+        d.appendChild(s);
+        box.appendChild(d);
+      }
+    }
+    for (var j=0;j<n;j++){
+      var cell = box.childNodes[j];
+      if (!cell) continue;
+      var span = cell.querySelector('span');
+      if (!span) continue;
+      var v = vals[j];
+      span.textContent = (v === '' || v == null) ? '—' : String(v);
+    }
+  }
+
+  /* ================= поле кода ядра ================= */
+  function isField(el){ return !!el && el.tagName !== 'DIV' && ('value' in el); }
+
+  function coreGetText(el){
+    if (!el) return '';
+    if (isField(el)) return el.value;
+    return (el.innerText || el.textContent || '').replace(/\u00a0/g, ' ');
+  }
+
+  function coreSetText(el, text){
+    if (!el) return false;
+    if (isField(el)) el.value = text;
+    else el.textContent = text;
+    try {
+      el.dispatchEvent(new win.Event('input', {bubbles:true}));
+      el.dispatchEvent(new win.Event('change', {bubbles:true}));
+    } catch(e){}
+    return true;
+  }
+
+  function coreField(){
+    if (!doc) return null;
+    var ts = doc.querySelectorAll('textarea');
+    for (var i=0;i<ts.length;i++) if (vis(ts[i])) return ts[i];
+    if (ts.length) return ts[0];
+    var cd = doc.getElementById('Код');
+    if (cd) return cd;
+    return doc.querySelector('[contenteditable="true"], [contenteditable=""]') || null;
+  }
+
+  function coreClickByText(text){
+    if (!doc) return false;
+    var all = doc.querySelectorAll('input[type=button],button,input[type=submit]');
+    for (var i=0;i<all.length;i++){
+      var el = all[i];
+      var v = (el.value || el.textContent || '').replace(/\s+/g,' ').trim();
+      if (v === text && vis(el)){ fire(el, ['mousedown','mouseup','click']); return true; }
+    }
+    return false;
+  }
+
+  /* ================= два поля кода ================= */
+  function progEls(){
+    return [$('prog'), $('progCalc')].filter(Boolean);
+  }
+
+  function getProgCode(){
+    var a = $('progCalc'), b = $('prog');
+    if (a && a.value) return a.value;
+    if (b && b.value) return b.value;
+    return a ? a.value : (b ? b.value : '');
+  }
+
+  function setProgCode(v, skip){
+    progEls().forEach(function(el){
+      if (el === skip) return;
+      el.value = v;
+    });
+    renderNumLine();
+  }
+
+  function hexWords(){
+    var s = String(getProgCode() || '').toUpperCase();
+    var m = s.match(/\b[0-9A-F]{2}\b/g);
+    return m || [];
+  }
+
+  function renderNumLine(){
+    var el = $('numLine');
+    var num = $('optNum');
+    if (!el) return;
+    if (!num || !num.checked){ el.style.display = 'none'; el.textContent = ''; return; }
+    var w = hexWords();
+    el.style.display = '';
+    el.textContent = w.length
+      ? 'десятичные: ' + w.map(function(h){ return parseInt(h, 16); }).join(' ') +
+        ' · команд: ' + w.length
+      : 'десятичные: —';
+  }
+
+  /* ================= библиотека программ ================= */
+  var LIB_KEY = 'mk61_programs_v1';
+  var programs = [];
+  var selected = {};
+
+  function loadLib(){
+    try {
+      var raw = localStorage.getItem(LIB_KEY);
+      var a = raw ? JSON.parse(raw) : [];
+      programs = Array.isArray(a) ? a : [];
+    } catch(e){ programs = []; }
+  }
+  function saveLib(){
+    try { localStorage.setItem(LIB_KEY, JSON.stringify(programs)); } catch(e){}
+  }
+
+  function pad2(n){ return (n < 10 ? '0' : '') + n; }
+
+  function stamp(d){
+    d = d || new Date();
+    return '' + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) +
+      '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
+  }
+
+  function uniqueId(base){
+    var used = {};
+    programs.forEach(function(p){ used[p.id] = 1; });
+    var stem = base || stamp();
+    if (!used[stem]) return stem;
+    var n = 2;
+    while (used[stem + '-' + n]) n++;
+    return stem + '-' + n;
+  }
+
+  function stepsOf(code){
+    return String(code || '').trim().split(/\s+/).filter(Boolean).length;
+  }
+  function stepsWord(n){
+    var a = n % 10, b = n % 100;
+    if (b >= 11 && b <= 14) return n + ' шагов';
+    if (a === 1) return n + ' шаг';
+    if (a >= 2 && a <= 4) return n + ' шага';
+    return n + ' шагов';
+  }
+
+  function defaultName(){
+    var d = new Date();
+    return 'Программа ' + pad2(d.getDate()) + '.' + pad2(d.getMonth()+1) + ' ' +
+      pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function selectedList(){
+    return programs.filter(function(p){ return selected[p.id]; });
+  }
+
+  function updateLibStatus(msg){
+    var sel = selectedList().length;
+    $('libStatus').textContent = msg || ('выбрано ' + sel + ' из ' + programs.length);
+    $('btnExport').disabled = sel === 0;
+  }
+
+  function renderLib(){
+    var list = $('libList');
+    list.innerHTML = '';
+
+    if (!programs.length){
+      var e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'Программ пока нет. Наберите код и нажмите «В мои программы».';
+      list.appendChild(e);
+      updateLibStatus();
+      return;
+    }
+
+    programs.forEach(function(p){
+      var card = document.createElement('div');
+      card.className = 'pcard';
+
+      var top = document.createElement('div');
+      top.className = 'pcard__top';
+
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'pcard__cb';
+      cb.checked = !!selected[p.id];
+      cb.addEventListener('change', function(){
+        if (cb.checked) selected[p.id] = 1;
+        else delete selected[p.id];
+        updateLibStatus();
+      });
+
+      var name = document.createElement('div');
+      name.className = 'pcard__name';
+      name.textContent = p.name || 'Без имени';
+
+      var meta = document.createElement('div');
+      meta.className = 'pcard__meta';
+      meta.textContent = stepsWord(stepsOf(p.code));
+
+      top.appendChild(cb);
+      top.appendChild(name);
+      top.appendChild(meta);
+
+      var code = document.createElement('div');
+      code.className = 'pcard__code';
+      code.textContent = p.code || '—';
+
+      var acts = document.createElement('div');
+      acts.className = 'pcard__acts';
+
+      var bEdit = document.createElement('button');
+      bEdit.type = 'button';
+      bEdit.className = 'btn btn--mini';
+      bEdit.textContent = 'В редактор';
+      bEdit.addEventListener('click', function(){
+        setProgCode(p.code || '');
+        setTab('calc');
+        setCoreStatus('Код программы «' + (p.name || 'Без имени') + '» в поле');
+      });
+
+      var bName = document.createElement('button');
+      bName.type = 'button';
+      bName.className = 'btn btn--mini';
+      bName.textContent = 'Имя';
+      bName.addEventListener('click', function(){
+        askText('Переименовать', 'Новое имя программы', p.name || '').then(function(v){
+          if (v === null) return;
+          p.name = v || p.name;
+          saveLib();
+          renderLib();
+        });
+      });
+
+      var bDel = document.createElement('button');
+      bDel.type = 'button';
+      bDel.className = 'btn btn--mini';
+      bDel.textContent = 'Удалить';
+      bDel.addEventListener('click', function(){
+        askChoice('Удалить программу?',
+          '«' + (p.name || 'Без имени') + '» будет удалена из библиотеки.',
+          [{label:'Отмена', value:false}, {label:'Удалить', value:true, primary:true}]
+        ).then(function(ok){
+          if (!ok) return;
+          programs = programs.filter(function(x){ return x !== p; });
+          delete selected[p.id];
+          saveLib();
+          renderLib();
+        });
+      });
+
+      acts.appendChild(bEdit);
+      acts.appendChild(bName);
+      acts.appendChild(bDel);
+
+      card.appendChild(top);
+      card.appendChild(code);
+      card.appendChild(acts);
+      list.appendChild(card);
+    });
+
+    var ids = {};
+    programs.forEach(function(p){ ids[p.id] = 1; });
+    Object.keys(selected).forEach(function(id){ if (!ids[id]) delete selected[id]; });
+
+    updateLibStatus();
+  }
+
+  /* ================= экспорт / импорт ================= */
+  function exportSelected(){
+    var sel = selectedList();
+    if (!sel.length) return;
+
+    var def = 'mk61-programs-' + stamp().slice(0, 8) + '.txt';
+    askText('Записать в файл',
+      'Уйдёт программ: ' + sel.length + '. Имя файла можно изменить.',
+      def
+    ).then(function(fname){
+      if (fname === null) return;
+      fname = (fname || def).replace(/[\\/:*?"<>|]/g, '_').trim() || def;
+      if (!/\.txt$/i.test(fname)) fname += '.txt';
+
+      var text = '#MK61-PROGRAMS v1\n';
+      sel.forEach(function(p){
+        text += '=== ' + p.id + '\n';
+        text += 'name: ' + (p.name || 'Без имени') + '\n';
+        text += 'code: ' + String(p.code || '').replace(/\s+/g, ' ').trim() + '\n';
+      });
+
+      var blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function(){
+        URL.revokeObjectURL(url);
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 1500);
+
+      updateLibStatus('Записано программ: ' + sel.length + ' → ' + fname);
+    });
+  }
+
+  function parseLib(text){
+    var out = [], cur = null, m;
+    String(text || '').split(/\r?\n/).forEach(function(line){
+      if ((m = /^===\s*(\S+)\s*$/.exec(line))){ cur = {id:m[1], name:'', code:''}; out.push(cur); return; }
+      if (!cur) return;
+      if ((m = /^name:\s*(.*)$/.exec(line))){ cur.name = m[1]; return; }
+      if ((m = /^code:\s*(.*)$/.exec(line))){ cur.code = m[1]; return; }
+    });
+    return out.filter(function(p){ return p.code || p.name; });
+  }
+
+  function pushProgram(src, name){
+    programs.push({
+      id: uniqueId(src.id || null),
+      name: name || src.name || 'Без имени',
+      code: String(src.code || '').replace(/\s+/g, ' ').trim(),
+      created: Date.now()
+    });
+  }
+
+  function importText(text){
+    var parsed = parseLib(text);
+    if (!parsed.length){
+      updateLibStatus('В файле не нашлось программ нужного формата');
+      return;
+    }
+
+    var byId = {};
+    programs.forEach(function(p){ byId[p.id] = 1; });
+    var dups = parsed.filter(function(p){ return byId[p.id]; });
+
+    if (!dups.length){
+      parsed.forEach(function(p){ pushProgram(p, null); });
+      saveLib();
+      renderLib();
+      updateLibStatus('Добавлено: ' + parsed.length + ' из ' + parsed.length);
+      return;
+    }
+
+    askChoice('Совпадение по ID',
+      'В библиотеке уже ' + (dups.length === 1 ? 'есть такая программа' : 'есть ' + dups.length + ' программ') +
+      ' с такими же ID. Что делать с ними?',
+      [{label:'Пропустить', value:'skip'}, {label:'Добавить копии', value:'add', primary:true}]
+    ).then(function(ans){
+      if (ans === null) return;
+
+      if (ans === 'skip'){
+        var added0 = 0;
+        parsed.forEach(function(p){
+          if (byId[p.id]) return;
+          pushProgram(p, null);
+          added0++;
+        });
+        saveLib();
+        renderLib();
+        updateLibStatus('Добавлено: ' + added0 + ' из ' + parsed.length);
+        return;
+      }
+
+      if (dups.length === 1){
+        var only = dups[0];
+        askText('Имя копии',
+          'Программа с этим ID уже есть. Как назвать добавляемую копию?',
+          (only.name || 'Без имени') + ' (копия)'
+        ).then(function(nn){
+          if (nn === null) return;
+          pushProgram(only, nn || ((only.name || 'Без имени') + ' (копия)'));
+          var added1 = 1;
+          parsed.forEach(function(p){
+            if (p === only || byId[p.id]) return;
+            pushProgram(p, null);
+            added1++;
+          });
+          saveLib();
+          renderLib();
+          updateLibStatus('Добавлено: ' + added1 + ' из ' + parsed.length);
+        });
+        return;
+      }
+
+      var added2 = 0;
+      parsed.forEach(function(p){
+        if (byId[p.id]) pushProgram(p, (p.name || 'Без имени') + ' (копия)');
+        else pushProgram(p, null);
+        added2++;
+      });
+      saveLib();
+      renderLib();
+      updateLibStatus('Добавлено: ' + added2 + ' из ' + parsed.length);
+    });
+  }
+
+  /* ================= клавиатура ================= */
+  var KEYS = [
+    {x:11,y:9, t:'F',    cls:'f'},
+    {x:7, y:9, t:'→',    s:'x<0', cls:'fn'},
+    {x:9, y:9, t:'←',    s:'x=0', cls:'fn'},
+    {x:4, y:9, t:'В/О',  s:'x≥0', cls:'fn'},
+    {x:2, y:9, t:'С/П',  s:'x≠0', cls:'fn'},
+
+    {x:10,y:9, t:'K',    cls:'k'},
+    {x:8, y:9, t:'П→X',  s:'L0',  cls:'fn'},
+    {x:6, y:9, t:'X→П',  s:'L1',  cls:'fn'},
+    {x:3, y:9, t:'БП',   s:'L2',  cls:'fn'},
+    {x:5, y:9, t:'ПП',   s:'L3',  cls:'fn'},
+
+    {x:9, y:1, t:'7',    s:'sin'},
+    {x:10,y:1, t:'8',    s:'cos'},
+    {x:11,y:1, t:'9',    s:'tg'},
+    {x:3, y:8, t:'−',    s:'√', cls:'fn'},
+    {x:5, y:8, t:'÷',    s:'1/x', cls:'fn'},
+
+    {x:6, y:1, t:'4',    s:'sin⁻¹'},
+    {x:7, y:1, t:'5',    s:'cos⁻¹'},
+    {x:8, y:1, t:'6',    s:'tg⁻¹'},
+    {x:2, y:8, t:'+',    s:'π', cls:'fn'},
+    {x:4, y:8, t:'×',    s:'x²', cls:'fn'},
+
+    {x:3, y:1, t:'1',    s:'eˣ'},
+    {x:4, y:1, t:'2',    s:'lg'},
+    {x:5, y:1, t:'3',    s:'ln'},
+    {x:6, y:8, t:'↔',    s:'xʸ', cls:'fn'},
+    {x:11,y:8, t:'В↑',   s:'Вx', cls:'fn'},
+
+    {x:2, y:1, t:'0',    s:'10ˣ'},
+    {x:7, y:8, t:',',    s:'', cls:'fn'},
+    {x:8, y:8, t:'/−/',  s:'АВТ', cls:'fn'},
+    {x:9, y:8, t:'ВП',   s:'ПРГ', cls:'fn'},
+    {x:10,y:8, t:'Cx',   cls:'cx'}
+  ];
+
+  function buildKeys(){
+    var box = $('keys');
+    var frag = document.createDocumentFragment();
+    KEYS.forEach(function(k){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'k' + (k.cls ? ' ' + k.cls : '');
+      if (k.s){
+        var s = document.createElement('span');
+        s.className = 's';
+        s.textContent = k.s;
+        b.appendChild(s);
+      }
+      b.appendChild(document.createTextNode(k.t));
+      if (k.d){
+        var d = document.createElement('span');
+        d.className = 'd';
+        d.textContent = k.d;
+        b.appendChild(d);
+      }
+      b.addEventListener('click', function(){
+        press(k.x, k.y, k.t + (k.s ? '/' + k.s : ''));
+      });
+      frag.appendChild(b);
+    });
+    box.appendChild(frag);
+  }
+
+  function renderLog(){
+    var box = $('log');
+    if (!box) return;
+    var atEnd = (box.scrollLeft + box.clientWidth) >= (box.scrollWidth - 8);
+    box.innerHTML = '';
+    for (var i=0;i<pressLog.length;i++){
+      if (i){
+        var dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.textContent = '·';
+        box.appendChild(dot);
+      }
+      var s = document.createElement('span');
+      s.className = 'chip';
+      s.textContent = pressLog[i];
+      box.appendChild(s);
+    }
+    if (!pressLog.length){
+      var e = document.createElement('span');
+      e.className = 'dot';
+      e.textContent = 'нет нажатий';
+      box.appendChild(e);
+    }
+    if (atEnd) box.scrollLeft = box.scrollWidth;
+  }
+
+  /* ================= обновление экрана ================= */
+  function setCoreStatus(msg){
+    var el = $('coreStatus');
+    if (el) el.textContent = msg || '';
+  }
+
+  function update(){
+    if (!ready) return;
+    root = root || findRoot();
+
+    var cells = readInd();
+    renderIndInto($('indCalc'), cells);
+    renderIndInto($('indCore'), cells);
+    renderRegs();
+    renderState();
+
+    var lit = 0;
+    for (var i=0;i<cells.length;i++) if (symOf(cells[i]).lit) lit++;
+
+    setCoreStatus('ядро: ' + (srcName || '—') + ' · разрядов ' + cells.length +
+      ' · горят ' + lit + ' · нажатий ' + presses);
+  }
+
+  /* ================= загрузка ядра ================= */
+  function fail(msg){
+    setCoreStatus('Ядро не запустилось: ' + msg + '. Нажми «Обновить ядро».');
+  }
+
+  function fetchHtml(list, idx){
+    idx = idx || 0;
+    if (idx >= list.length){ fail('все источники недоступны'); return; }
+    var one = list[idx];
+    setCoreStatus('загружаю ядро: ' + one.name + '…');
+
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 30000) : null;
+
+    fetch(one.url, {cache:'no-store', signal: ctrl ? ctrl.signal : undefined})
+      .then(function(r){
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function(html){
+        if (timer) clearTimeout(timer);
+        if (!html || html.length < 5000) throw new Error('файл пустой');
+        srcName = one.name;
+        try { localStorage.setItem(KEY, html); } catch(e){}
+        mount(html);
+      })
+      .catch(function(){
+        if (timer) clearTimeout(timer);
+        fetchHtml(list, idx + 1);
+      });
+  }
+
+  function mount(html){
+    var base = '<base href="' + DIR + '">';
+    var css  = '<style id="mk61-override">' + CORE_CSS + '</style>';
+    var doc2 = html.indexOf('<head>') >= 0
+      ? html.replace('<head>', '<head>' + base)
+      : base + html;
+    if (doc2.indexOf('</head>') >= 0){
+      doc2 = doc2.replace('</head>', css + '</head>');
+    } else {
+      doc2 = css + doc2;
+    }
+    frame.srcdoc = doc2;
+    frame.onload = function(){
+      win = frame.contentWindow;
+      doc = frame.contentDocument;
+      _digits = null; _map = null; _comma = null;
+      waitCore(0);
+    };
+  }
+
+  function waitCore(n){
+    if (!doc) return;
+    var cells = doc.querySelectorAll('[data-название^="Знакоместо_"]').length;
+    if (cells > 0){
+      ready = true;
+      root = findRoot();
+      setAngle(getAngle());
+      update();
+      setInterval(update, 350);
+      return;
+    }
+    if (n > 80){
+      fail('корпус не построился: знакомест ' + cells);
+      return;
+    }
+    setTimeout(function(){ waitCore(n + 1); }, 250);
+  }
+
+  /* ================= чтение / ввод / очистка ================= */
+  function doRead(){
+    if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
+    if (!coreClickByText('Прочитать из памяти')){
+      setCoreStatus('кнопка «Прочитать из памяти» в ядре не найдена');
+      return;
+    }
+    setTimeout(function(){
+      var f = coreField();
+      if (f) setProgCode(coreGetText(f));
+      setCoreStatus('Прочитано из памяти ядра');
+      update();
+    }, 220);
+  }
+
+  function doWrite(){
+    if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
+    var f = coreField();
+    if (!f){ setCoreStatus('поле кода в ядре не найдено'); return; }
+    coreSetText(f, getProgCode());
+    coreClickByText('Ввести в память');
+    setCoreStatus('Введено в память ядра');
+    setTimeout(update, 260);
+  }
+
+  function doClearProg(){
+    if (!getProgCode().trim()){
+      setCoreStatus('Поле редактора уже пустое');
+      return;
+    }
+    askChoice('Очистить поле редактора?',
+      'Код в поле будет стёрт. Память калькулятора и ваши программы в библиотеке не меняются.',
+      [{label:'Отмена', value:false}, {label:'Очистить', value:true, primary:true}]
+    ).then(function(ok){
+      if (!ok) return;
+      setProgCode('');
+      setCoreStatus('Поле редактора очищено. Память калькулятора не менялась');
+    });
+  }
+
+  function doToLib(){
+    var code = getProgCode().trim();
+    if (!code){ setCoreStatus('Поле кода пустое — нечего сохранять'); return; }
+
+    askText('В мои программы', 'Как назвать программу?', defaultName()).then(function(name){
+      if (name === null) return;
+      programs.push({
+        id: uniqueId(),
+        name: name || defaultName(),
+        code: code.replace(/\s+/g, ' ').trim(),
+        created: Date.now()
+      });
+      saveLib();
+      renderLib();
+      setCoreStatus('Сохранено в «Мои программы»');
+    });
+  }
+
+  /* ================= обработчики ================= */
+  $('btnRead').addEventListener('click', doRead);
+  $('btnWrite').addEventListener('click', doWrite);
+  $('btnToLib').addEventListener('click', doToLib);
+
+  $('btnReadCalc').addEventListener('click', doRead);
+  $('btnWriteCalc').addEventListener('click', doWrite);
+  $('btnClearProg').addEventListener('click', doClearProg);
+
+  $('btnClearLog').addEventListener('click', function(){
+    pressLog = [];
+    renderLog();
+    setCoreStatus('Список нажатий очищен');
+  });
+
+  progEls().forEach(function(el){
+    el.addEventListener('input', function(){
+      setProgCode(el.value, el);
+    });
+  });
+
+  $('optNum').addEventListener('change', renderNumLine);
+
+  $('optHl').addEventListener('change', function(){
+    var p = $('progCalc');
+    if (p) p.classList.toggle('hl', $('optHl').checked);
+  });
+
+  $('optPlain').addEventListener('change', function(){
+    if (!$('optPlain').checked) return;
+    var w = hexWords();
+    if (!w.length) return;
+    setProgCode(w.join(' '));
+  });
+
+  $('btnExport').addEventListener('click', exportSelected);
+  $('btnImport').addEventListener('click', function(){ $('fileIn').click(); });
+
+  $('fileIn').addEventListener('change', function(ev){
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function(){ importText(String(fr.result || '')); };
+    fr.readAsText(f, 'utf-8');
+    ev.target.value = '';
+  });
+
+  $('btnPwr').addEventListener('click', function(){
+    if (!win) return;
+    if (!coreCall('Включить_выключить')){
+      var sw = pick('ВКЛ');
+      if (sw){ try { sw.click(); } catch(e){} }
+    }
+    setTimeout(update, 120);
+    setTimeout(update, 500);
+  });
+
+  $('btnReload').addEventListener('click', function(){
+    try { localStorage.removeItem(KEY); } catch(e){}
+    location.reload();
+  });
+
+  /* ================= старт ================= */
+  loadLib();
+  buildKeys();
+  renderLog();
+  renderLib();
+  renderNumLine();
+  renderAngle();
+  if ($('optHl').checked && $('progCalc')) $('progCalc').classList.add('hl');
+  setTab('calc');
+
+  (function(){
+    var cached = null;
+    try { cached = localStorage.getItem(KEY); } catch(e){}
+    if (cached && cached.length > 5000){
+      srcName = 'из памяти';
+      mount(cached);
+    } else {
+      fetchHtml(SRC, 0);
+    }
+  })();
+
+})();
+</script>
+</body>
+</html>
