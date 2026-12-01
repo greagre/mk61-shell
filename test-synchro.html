@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>МК-61 · сверка синхро-ПЗУ ИК1302</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; padding:16px; font:15px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif;
+         background:#12151a; color:#e6e6e6; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .sub { color:#8b95a3; font-size:13px; margin:0 0 14px; }
+  code { background:#1c2229; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  .итог { padding:10px 12px; border-radius:8px; background:#1c2229; border-left:4px solid #4b78b8;
+          margin-bottom:12px; font-weight:600; }
+  .итог.хорошо { border-left-color:#33b373; color:#8fe0b4; }
+  .итог.плохо  { border-left-color:#e05555; color:#f0a0a0; }
+  .п { display:flex; gap:8px; padding:7px 10px; border-radius:6px; background:#171b21;
+       margin-bottom:6px; font-size:14px; align-items:flex-start; flex-wrap:wrap; }
+  .п.fail { background:#2a1a1a; }
+  .п.warn { background:#2a2518; }
+  .п b { flex:0 0 auto; }
+  .п .т { color:#98a3b0; font-size:13px; flex:1 1 240px; }
+  pre { background:#0d1014; padding:12px; border-radius:8px; overflow:auto;
+        font-size:12.5px; color:#a9b4c0; white-space:pre-wrap; }
+  button { background:#26303b; color:#e6e6e6; border:1px solid #394452; border-radius:8px;
+           padding:9px 14px; font-size:14px; margin:12px 8px 0 0; cursor:pointer; }
+  button:active { background:#324050; }
+</style>
+</head>
+<body>
+<h1>Сверка синхро-ПЗУ ИК1302</h1>
+<p class="sub">Перенос из <code>Synchro.java</code> (pmk-android) против вырезки из <code>emulator.html</code></p>
+
+<div id="итог" class="итог">идёт проверка…</div>
+<div id="строки"></div>
+<pre id="журнал"></pre>
+<button id="ещё">Сверить заново</button>
+<button id="сброс">Сбросить кэш ПЗУ</button>
+
+<script src="synchro.js"></script>
+<script src="rom-loader.js"></script>
+<script src="microcommands.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var журнал = document.getElementById('журнал');
+  var контейнер = document.getElementById('строки');
+  var блокИтога = document.getElementById('итог');
+  var ШАГ = 9;
+
+  function писать(t) { журнал.textContent += t + '\n'; }
+
+  function строка(вид, имя, текст) {
+    var d = document.createElement('div');
+    d.className = 'п ' + вид;
+    var знак = вид === 'fail' ? '❌' : вид === 'warn' ? '⚠️' : '✅';
+    d.innerHTML = '<span>' + знак + '</span><b>' + имя + '</b>' +
+                  '<span class="т">' + (текст || '') + '</span>';
+    контейнер.appendChild(d);
+  }
+
+  function hex(n) {
+    return '0x' + (n & 0xffff).toString(16).padStart(4, '0');
+  }
+
+  /* Полный список расхождений: не только первое, но и все остальные (до лимита). */
+  function разобратьРасхождения(эталон, перенос, лимит) {
+    var n = Math.min(эталон.length, перенос.length);
+    var найдено = [];
+    var всего = 0;
+    for (var i = 0; i < n; i++) {
+      if ((эталон[i] & 0xffff) !== перенос[i]) {
+        всего++;
+        if (найдено.length < лимит) {
+          найдено.push({
+            индекс: i,
+            строка: Math.floor(i / ШАГ),
+            позиция: i % ШАГ,
+            эталон: эталон[i] & 0xffff,
+            перенос: перенос[i]
+          });
+        }
+      }
+    }
+    return { найдено: найдено, всего: всего, сравнено: n };
+  }
+
+  async function сверить() {
+    контейнер.innerHTML = '';
+    журнал.textContent = '';
+    блокИтога.className = 'итог';
+    блокИтога.textContent = 'идёт проверка…';
+
+    var провалов = 0;
+    function провал() { провалов++; }
+
+    /* 1. Перенос на месте */
+    if (typeof IK1302_SROM === 'undefined') {
+      строка('fail', 'synchro.js', 'переменная IK1302_SROM не объявлена — файл не подключён');
+      блокИтога.textContent = 'Провал: переноса нет, сверять нечего';
+      блокИтога.className = 'итог плохо';
+      return;
+    }
+
+    var перенос = IK1302_SROM;
+    var строкПереноса = перенос.length / ШАГ;
+    строка('ok', 'synchro.js', 'значений ' + перенос.length + ', строк ' + строкПереноса);
+    if (перенос.length % ШАГ !== 0) {
+      строка('fail', 'Разметка строк', 'длина не кратна ' + ШАГ);
+      провал();
+    }
+    if (перенос.length < 96 * ШАГ) {
+      строка('fail', 'Минимум для ASP 0x5f', перенос.length + ' из ' + (96 * ШАГ));
+      провал();
+    } else {
+      строка('ok', 'Минимум для ASP 0x5f', (96 * ШАГ) + ' — есть, запас ' +
+        (перенос.length - 96 * ШАГ));
+    }
+    if (typeof IK1302_SROM_ROWS !== 'undefined' && IK1302_SROM_ROWS !== строкПереноса) {
+      строка('warn', 'Объявлено строк', IK1302_SROM_ROWS + ', фактически ' + строкПереноса);
+    }
+
+    /* 2. Загрузчик ПЗУ */
+    if (typeof ЗАГРУЗИТЬ_ПЗУ !== 'function') {
+      строка('fail', 'rom-loader.js', 'ЗАГРУЗИТЬ_ПЗУ не найдена — файл не подключён');
+      блокИтога.textContent = 'Провал: нет загрузчика ПЗУ';
+      блокИтога.className = 'итог плохо';
+      return;
+    }
+
+    /* 3. Вырезка ПЗУ из emulator.html */
+    try {
+      await ЗАГРУЗИТЬ_ПЗУ('emulator.html');
+      строка('ok', 'ПЗУ из emulator.html', 'блок вырезан и разобран');
+    } catch (ошибка) {
+      строка('fail', 'ПЗУ из emulator.html', ошибка.message);
+      строка('warn', 'Что делать',
+        'если блок ПЗУ устроен иначе, чем ждёт rom-loader.js, нужно поправить ' +
+        'имена таблиц или путь к файлу — сверка без эталона невозможна');
+      блокИтога.textContent = 'Провал: эталон не получен';
+      блокИтога.className = 'итог плохо';
+      писать('Ошибка: ' + ошибка.message);
+      return;
+    }
+
+    /* 4. Сводка по микросхемам */
+    try {
+      var сводка = ПЗУ_СВОДКА();
+      сводка.forEach(function (мс) {
+        строка('ok', 'ПЗУ ' + мс.микросхема,
+          'команды ' + мс.команды + ', микрокоманды ' + мс.микрокоманды +
+          ', синхро ' + мс.значений_синхро + ' (' + мс.строк_синхро + ' строк)');
+        писать('ПЗУ ' + мс.микросхема + ': ' + JSON.stringify(мс));
+      });
+    } catch (ошибка) {
+      строка('warn', 'Сводка ПЗУ', ошибка.message);
+    }
+
+    /* 5. Эталон синхропрограмм */
+    var МС = window.MK61ROM && window.MK61ROM.ИК1302;
+    if (!МС || !Array.isArray(МС.синхропрограммы)) {
+      строка('fail', 'Синхро-ПЗУ ИК1302 в эталоне', 'таблицы нет или это не массив');
+      блокИтога.textContent = 'Провал: в эталоне нет синхропрограмм ИК1302';
+      блокИтога.className = 'итог плохо';
+      return;
+    }
+    var эталон = МС.синхропрограммы;
+
+    строка('ok', 'Эталон', эталон.length + ' значений, ' +
+      Math.floor(эталон.length / ШАГ) + ' строк');
+
+    /* 6. Поэлементная сверка */
+    var разбор = разобратьРасхождения(эталон, перенос, 20);
+
+    if (разбор.всего === 0 && эталон.length === перенос.length) {
+      строка('ok', 'СВЕРКА', 'все ' + перенос.length +
+        ' значений совпали, длины равны');
+    } else {
+      провал();
+      строка('fail', 'СВЕРКА', 'расхождений ' + разбор.всего +
+        ' из ' + разбор.сравнено + ' сравнённых');
+      if (эталон.length !== перенос.length) {
+        строка('warn', 'Длины разные',
+          'эталон ' + эталон.length + ', перенос ' + перенос.length);
+      }
+      разбор.найдено.forEach(function (р) {
+        строка('fail', 'строка ' + р.строка + ', позиция ' + р.позиция,
+          'индекс ' + р.индекс + ': эталон ' + hex(р.эталон) +
+          ', перенос ' + hex(р.перенос));
+        писать('расхождение [' + р.индекс + '] строка ' + р.строка +
+          ' поз ' + р.позиция + ': эталон ' + hex(р.эталон) +
+          ' ≠ перенос ' + hex(р.перенос));
+      });
+      if (разбор.всего > разбор.найдено.length) {
+        строка('warn', 'Показаны не все',
+          'выведено ' + разбор.найдено.length + ' из ' + разбор.всего);
+      }
+    }
+
+    /* 7. Заодно микрокоманды, если перенос доступен */
+    if (typeof IK1302_MROM !== 'undefined' && Array.isArray(МС.микрокоманды)) {
+      var мром = разобратьРасхождения(МС.микрокоманды, IK1302_MROM, 10);
+      if (мром.всего === 0 && МС.микрокоманды.length === IK1302_MROM.length) {
+        строка('ok', 'Микрокоманды (MROM)',
+          'все ' + IK1302_MROM.length + ' совпали');
+      } else {
+        строка('fail', 'Микрокоманды (MROM)',
+          'расхождений ' + мром.всего + ', длины ' +
+          МС.микрокоманды.length + ' / ' + IK1302_MROM.length);
+      }
+    } else {
+      строка('warn', 'Микрокоманды (MROM)',
+        'сверить не удалось: нет IK1302_MROM или таблицы в эталоне');
+    }
+
+    /* Итог */
+    if (провалов === 0) {
+      блокИтога.textContent = 'Перенос синхро-ПЗУ верный: ' + перенос.length +
+        ' значений совпали с эталоном один в один';
+      блокИтога.className = 'итог хорошо';
+    } else {
+      блокИтога.textContent = 'Провалов: ' + провалов +
+        ' — смотри строки с крестиком выше';
+      блокИтога.className = 'итог плохо';
+    }
+  }
+
+  document.getElementById('ещё').addEventListener('click', сверить);
+  document.getElementById('сброс').addEventListener('click', function () {
+    try { localStorage.removeItem('mk61-shell/rom/v1'); } catch (е) {}
+    window.MK61ROM = null;
+    сверить();
+  });
+
+  сверить();
+})();
+</script>
+</body>
+</html>
