@@ -86,6 +86,9 @@
   .lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);
     text-transform:uppercase;margin:0 0 5px}
   .lbl:not(:first-child){margin-top:8px}
+  .rowhead{display:flex;align-items:center;justify-content:space-between;gap:8px;
+    margin-bottom:6px}
+  .rowhead .lbl{margin:0}
   .grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
   .cell{background:var(--bg);border:1px solid var(--frame);border-radius:6px;
     padding:2px 5px;display:flex;justify-content:space-between;gap:4px;font-size:11px;
@@ -94,16 +97,34 @@
   .cell span{color:var(--lcd-ink);font-family:"Courier New",monospace;font-weight:700;
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+  /* ——— регистры и состояние (3 колонки) ——— */
+  .state{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .scell{background:var(--bg);border:1px solid var(--frame);border-radius:6px;
+    padding:3px 6px;display:flex;justify-content:space-between;gap:4px;font-size:11.5px;
+    min-width:0}
+  .scell b{color:var(--muted);font-weight:600;font-family:"Courier New",monospace;font-size:11px}
+  .scell span{color:var(--lcd-ink);font-family:"Courier New",monospace;font-weight:700;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
   /* ——— поле кода ——— */
   #progWrap{background:var(--panel);border:1px solid var(--frame);border-radius:12px;padding:8px}
-  #prog{width:100%;height:165px;resize:vertical;background:var(--bg);color:var(--text);
+  #prog,#progCalc{width:100%;height:165px;resize:vertical;background:var(--bg);color:var(--text);
     border:1px solid var(--frame);border-radius:9px;padding:7px 8px;
     font-family:"Courier New",monospace;font-size:13.5px;line-height:1.5;
     -webkit-appearance:none}
-  #prog::placeholder{color:var(--muted)}
+  #prog::placeholder,#progCalc::placeholder{color:var(--muted)}
+  #progCalc.hl{border-color:var(--accent);box-shadow:inset 0 0 0 1px rgba(46,139,87,.25)}
+
+  /* галочки редактора */
+  .opts{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}
+  .opts label{display:inline-flex;align-items:center;gap:6px;font-size:12px;
+    color:var(--text);cursor:pointer}
+  .opts input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+  .numline{font-family:"Courier New",monospace;font-size:11.5px;color:var(--muted);
+    margin-top:6px;word-break:break-all}
 
   /* ——— лог нажатий ——— */
-  #log{display:flex;flex-wrap:wrap;gap:4px;min-height:20px;margin-top:8px}
+  #log{display:flex;flex-wrap:wrap;gap:4px;min-height:20px}
   .chip{background:var(--panel);border:1px solid var(--frame);border-radius:6px;
     padding:2px 6px;font-size:11px;color:var(--muted);font-family:"Courier New",monospace}
   .chip:last-child{color:var(--lcd-ink);border-color:var(--accent)}
@@ -151,11 +172,41 @@
 <section class="tab show" id="tab-calc">
   <div class="lcd"><div class="lcd__row" id="indCalc"></div></div>
   <div id="keys"></div>
+
+  <div class="card">
+    <div class="rowhead">
+      <div class="lbl">Нажатия</div>
+      <button class="btn btn--mini" id="btnClearLog" type="button">Очистить</button>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Программа</div>
+    <textarea id="progCalc" spellcheck="false" autocapitalize="off" autocorrect="off"
+      placeholder="Код программы: 02 04 0E 06 12 50"></textarea>
+    <div class="btnrow">
+      <button class="btn" id="btnReadCalc" type="button">Прочитать</button>
+      <button class="btn btn--primary" id="btnWriteCalc" type="button">Ввести в память</button>
+      <button class="btn" id="btnClearProg" type="button">Очистить</button>
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="optPlain" checked> Простой код</label>
+      <label><input type="checkbox" id="optHl" checked> Подсветка</label>
+      <label><input type="checkbox" id="optNum"> Числовые значения</label>
+    </div>
+    <div class="numline" id="numLine" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Регистры и состояние</div>
+    <div class="state" id="stateCalc"></div>
+  </div>
+
   <div class="btnrow">
     <button class="btn" id="btnPwr" type="button">ВКЛ</button>
     <button class="btn" id="btnReload" type="button">Обновить ядро</button>
   </div>
-  <div id="log"></div>
 </section>
 
 <section class="tab" id="tab-core">
@@ -664,6 +715,8 @@
   var REG_L = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E'];
   var ST_L  = ['T','Z','Y','X','X1'];
   var RET_L = ['В4','В3','В2','В1','В0'];
+  var STATE_LABELS = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E',
+    'T','Z','Y','X','X1','B_4','B_3','B_2','B_1','B_0','СК'];
 
   function inputsOf(td){
     if (!td) return [];
@@ -729,6 +782,43 @@
     fillGrid($('cnt'), st.cnt, ['СК']);
   }
 
+  /* единая сетка 3 колонки на вкладке «Калькулятор» */
+  function renderState(){
+    var box = $('stateCalc');
+    if (!box) return;
+    var st = readCoreState();
+    var vals = [];
+    if (st){
+      st.regs.forEach(function(i){ vals.push(i.value); });
+      st.stack.forEach(function(i){ vals.push(i.value); });
+      st.rets.forEach(function(i){ vals.push(i.value); });
+      st.cnt.forEach(function(i){ vals.push(i.value); });
+    }
+    var n = STATE_LABELS.length;
+    if (box.childNodes.length !== n){
+      box.innerHTML = '';
+      for (var i=0;i<n;i++){
+        var d = document.createElement('div');
+        d.className = 'scell';
+        var b = document.createElement('b');
+        b.textContent = STATE_LABELS[i] + ':';
+        var s = document.createElement('span');
+        s.textContent = '—';
+        d.appendChild(b);
+        d.appendChild(s);
+        box.appendChild(d);
+      }
+    }
+    for (var j=0;j<n;j++){
+      var cell = box.childNodes[j];
+      if (!cell) continue;
+      var span = cell.querySelector('span');
+      if (!span) continue;
+      var v = vals[j];
+      span.textContent = (v === '' || v == null) ? '—' : String(v);
+    }
+  }
+
   /* ================= поле кода ядра ================= */
   function isField(el){ return !!el && el.tagName !== 'DIV' && ('value' in el); }
 
@@ -768,6 +858,45 @@
       if (v === text && vis(el)){ fire(el, ['mousedown','mouseup','click']); return true; }
     }
     return false;
+  }
+
+  /* ================= два поля кода, одно содержимое ================= */
+  function progEls(){
+    return [$('prog'), $('progCalc')].filter(Boolean);
+  }
+
+  function getProgCode(){
+    var a = $('progCalc'), b = $('prog');
+    if (a && a.value) return a.value;
+    if (b && b.value) return b.value;
+    return a ? a.value : (b ? b.value : '');
+  }
+
+  function setProgCode(v, skip){
+    progEls().forEach(function(el){
+      if (el === skip) return;
+      el.value = v;
+    });
+    renderNumLine();
+  }
+
+  function hexWords(){
+    var s = String(getProgCode() || '').toUpperCase();
+    var m = s.match(/\b[0-9A-F]{2}\b/g);
+    return m || [];
+  }
+
+  function renderNumLine(){
+    var el = $('numLine');
+    var num = $('optNum');
+    if (!el) return;
+    if (!num || !num.checked){ el.style.display = 'none'; el.textContent = ''; return; }
+    var w = hexWords();
+    el.style.display = '';
+    el.textContent = w.length
+      ? 'десятичные: ' + w.map(function(h){ return parseInt(h, 16); }).join(' ') +
+        ' · команд: ' + w.length
+      : 'десятичные: —';
   }
 
   /* ================= библиотека программ ================= */
@@ -838,7 +967,7 @@
     if (!programs.length){
       var e = document.createElement('div');
       e.className = 'empty';
-      e.textContent = 'Программ пока нет. Наберите код на вкладке «Ядро» и нажмите «В мои программы».';
+      e.textContent = 'Программ пока нет. Наберите код и нажмите «В мои программы».';
       list.appendChild(e);
       updateLibStatus();
       return;
@@ -885,8 +1014,8 @@
       bEdit.className = 'btn btn--mini';
       bEdit.textContent = 'В редактор';
       bEdit.addEventListener('click', function(){
-        $('prog').value = p.code || '';
-        setTab('core');
+        setProgCode(p.code || '');
+        setTab('calc');
         setCoreStatus('Код программы «' + (p.name || 'Без имени') + '» в поле');
       });
 
@@ -1129,6 +1258,7 @@
 
   function renderLog(){
     var box = $('log');
+    if (!box) return;
     box.innerHTML = '';
     var from = Math.max(0, pressLog.length - 16);
     for (var i=from;i<pressLog.length;i++){
@@ -1153,6 +1283,7 @@
     renderIndInto($('indCalc'), cells);
     renderIndInto($('indCore'), cells);
     renderRegs();
+    renderState();
 
     var lit = 0;
     for (var i=0;i<cells.length;i++) if (symOf(cells[i]).lit) lit++;
@@ -1230,8 +1361,8 @@
     setTimeout(function(){ waitCore(n + 1); }, 250);
   }
 
-  /* ================= обработчики ================= */
-  $('btnRead').addEventListener('click', function(){
+  /* ================= чтение / ввод / очистка ================= */
+  function doRead(){
     if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
     if (!coreClickByText('Прочитать из памяти')){
       setCoreStatus('кнопка «Прочитать из памяти» в ядре не найдена');
@@ -1239,24 +1370,39 @@
     }
     setTimeout(function(){
       var f = coreField();
-      if (f) $('prog').value = coreGetText(f);
+      if (f) setProgCode(coreGetText(f));
       setCoreStatus('Прочитано из памяти ядра');
       update();
     }, 220);
-  });
+  }
 
-  $('btnWrite').addEventListener('click', function(){
+  function doWrite(){
     if (!ready){ setCoreStatus('Ядро ещё загружается'); return; }
     var f = coreField();
     if (!f){ setCoreStatus('поле кода в ядре не найдено'); return; }
-    coreSetText(f, $('prog').value);
+    coreSetText(f, getProgCode());
     coreClickByText('Ввести в память');
     setCoreStatus('Введено в память ядра');
     setTimeout(update, 260);
-  });
+  }
 
-  $('btnToLib').addEventListener('click', function(){
-    var code = $('prog').value.trim();
+  function doClearProg(){
+    if (!getProgCode().trim()){
+      setCoreStatus('Поле редактора уже пустое');
+      return;
+    }
+    askChoice('Очистить поле редактора?',
+      'Код в поле будет стёрт. Память калькулятора и ваши программы в библиотеке не меняются.',
+      [{label:'Отмена', value:false}, {label:'Очистить', value:true, primary:true}]
+    ).then(function(ok){
+      if (!ok) return;
+      setProgCode('');
+      setCoreStatus('Поле редактора очищено. Память калькулятора не менялась');
+    });
+  }
+
+  function doToLib(){
+    var code = getProgCode().trim();
     if (!code){ setCoreStatus('Поле кода пустое — нечего сохранять'); return; }
 
     askText('В мои программы', 'Как назвать программу?', defaultName()).then(function(name){
@@ -1271,6 +1417,41 @@
       renderLib();
       setCoreStatus('Сохранено в «Мои программы»');
     });
+  }
+
+  /* ================= обработчики ================= */
+  $('btnRead').addEventListener('click', doRead);
+  $('btnWrite').addEventListener('click', doWrite);
+  $('btnToLib').addEventListener('click', doToLib);
+
+  $('btnReadCalc').addEventListener('click', doRead);
+  $('btnWriteCalc').addEventListener('click', doWrite);
+  $('btnClearProg').addEventListener('click', doClearProg);
+
+  $('btnClearLog').addEventListener('click', function(){
+    pressLog = [];
+    renderLog();
+    setCoreStatus('Список нажатий очищен');
+  });
+
+  progEls().forEach(function(el){
+    el.addEventListener('input', function(){
+      setProgCode(el.value, el);
+    });
+  });
+
+  $('optNum').addEventListener('change', renderNumLine);
+
+  $('optHl').addEventListener('change', function(){
+    var p = $('progCalc');
+    if (p) p.classList.toggle('hl', $('optHl').checked);
+  });
+
+  $('optPlain').addEventListener('change', function(){
+    if (!$('optPlain').checked) return;
+    var w = hexWords();
+    if (!w.length) return;
+    setProgCode(w.join(' '));
   });
 
   $('btnExport').addEventListener('click', exportSelected);
@@ -1305,6 +1486,8 @@
   buildKeys();
   renderLog();
   renderLib();
+  renderNumLine();
+  if ($('optHl').checked && $('progCalc')) $('progCalc').classList.add('hl');
   setTab('calc');
 
   (function(){
