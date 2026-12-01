@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зонд эталона emulator.html — v1</title>
+<style>
+  :root{--bg:#0f1115;--fg:#e6e8eb;--muted:#9aa3ad;--ok:#3fb950;--fail:#f85149;--warn:#d29922;--info:#58a6ff;--line:#2a2f3a}
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
+  h1{font-size:19px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+  h2{font-size:15px;margin:20px 0 8px;color:var(--muted);font-weight:600;letter-spacing:.02em}
+  .row{padding:7px 10px;border-left:3px solid var(--line);background:#171a21;margin-bottom:4px;border-radius:0 6px 6px 0;word-break:break-word}
+  .row .tag{color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+  .row b{font-weight:600}
+  .row.ok{border-left-color:var(--ok)} .row.ok .tag{color:var(--ok)}
+  .row.fail{border-left-color:var(--fail)} .row.fail .tag{color:var(--fail)}
+  .row.warn{border-left-color:var(--warn)} .row.warn .tag{color:var(--warn)}
+  .row.info{border-left-color:var(--info)} .row.info .tag{color:var(--info)}
+  .list{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--muted);background:#13161c;border:1px solid var(--line);border-radius:6px;padding:8px 10px;max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .btns{margin:18px 0 8px;display:flex;gap:10px;flex-wrap:wrap}
+  button,a.btn{font:inherit;font-size:14px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:#1d222b;color:var(--fg);text-decoration:none;cursor:pointer}
+  button:active,a.btn:active{transform:translateY(1px)}
+</style>
+</head>
+<body>
+<h1>Зонд эталона</h1>
+<p class="sub">Открывает <code>./emulator.html</code> в iframe — тот же сайт — и вытаскивает наружу имена, методы и таблицы ПЗУ.</p>
+<div id="out"></div>
+<div class="btns">
+  <button id="copy">Скопировать отчёт</button>
+  <a class="btn" id="again" href="#">Перезапустить</a>
+</div>
+<iframe id="ref" title="эталон" style="position:absolute;left:-9999px;top:0;width:800px;height:600px;opacity:.01;border:0" src="about:blank"></iframe>
+<script>
+(function () {
+  'use strict';
+
+  var out = document.getElementById('out');
+  var lines = [];
+  var VER = 'v1';
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function add(kind, label, text) {
+    var row = document.createElement('div');
+    row.className = 'row ' + kind;
+    row.innerHTML = '<span class="tag">[' + kind + ']</span> <b>' + esc(label) + '</b>' +
+                    (text ? ' :: ' + esc(text) : '');
+    out.appendChild(row);
+    lines.push('[' + kind + '] ' + label + (text ? ' :: ' + text : ''));
+  }
+  function section(title) {
+    var h = document.createElement('h2');
+    h.textContent = title;
+    out.appendChild(h);
+    lines.push('');
+    lines.push('== ' + title + ' ==');
+  }
+  function block(text) {
+    var d = document.createElement('div');
+    d.className = 'list';
+    d.textContent = text;
+    out.appendChild(d);
+    lines.push(text);
+  }
+  function typeOf(v) {
+    if (v === null) return 'null';
+    if (Array.isArray(v)) return 'array[' + v.length + ']';
+    var t = typeof v;
+    if (t === 'function') return 'function' + (v.length ? '(' + v.length + ')' : '');
+    if (t === 'object') {
+      var n = 0;
+      try { for (var k in v) { n++; if (n > 60) break; } } catch (e) {}
+      return 'object{' + n + '}';
+    }
+    return t;
+  }
+
+  var KW = ['клавиш', 'клав', 'keyb', 'наж', 'press', 'такт', 'tick', 'step', 'шаг',
+            'пуск', 'run', 'старт', 'start', 'выполн', 'команд', 'cmd',
+            'индикатор', 'display', 'ind', 'сброс', 'reset', 'прогр', 'program'];
+
+  add('ok', 'Версия страницы', VER + ' — зонд эталона emulator.html');
+  add('info', 'Адрес эталона', './emulator.html');
+
+  var frame = document.getElementById('ref');
+  var done = false;
+
+  frame.onload = function () {
+    if (done) return;
+    done = true;
+    add('ok', 'iframe', 'emulator.html отдан браузеру');
+    setTimeout(inspect, 1500);
+  };
+  frame.onerror = function () {
+    add('fail', 'iframe', 'страница не загрузилась');
+  };
+
+  frame.src = './emulator.html?t=' + Date.now();
+
+  setTimeout(function () {
+    if (!done) {
+      add('warn', 'iframe', 'load не пришёл за 8 секунд — пробую осмотреть всё равно');
+      done = true;
+      inspect();
+    }
+  }, 8000);
+
+  function inspect() {
+    var win = null;
+    try {
+      win = frame.contentWindow;
+      if (!win || !win.document) throw new Error('нет document');
+      var probe = win.document.title;
+      add('ok', 'Доступ к содержимому', 'открыт; title эталона: ' + (probe || '(пусто)'));
+    } catch (e) {
+      add('fail', 'Доступ к содержимому', 'закрыт: ' + (e && e.message ? e.message : e));
+      add('info', 'Что делать', 'нужен тот же origin — открой эту страницу с greagre.github.io, а не с file://');
+      finish();
+      return;
+    }
+
+    var keys = [];
+    try { keys = Object.keys(win); } catch (e) {}
+    add('info', 'Глобальных имён', String(keys.length));
+
+    section('Имена и типы');
+    var desc = [];
+    for (var i = 0; i < keys.length && desc.length < 200; i++) {
+      var k = keys[i], v = null, t = '?';
+      try { v = win[k]; t = typeOf(v); } catch (e) { t = 'ошибка чтения'; }
+      if (t === 'object{0}' || t === 'function') desc.push(k + ' -> ' + t);
+      else if (t.indexOf('array') === 0 || t === 'number' || t === 'string' || t === 'boolean') desc.push(k + ' -> ' + t);
+      else desc.push(k + ' -> ' + t);
+    }
+    add('info', 'Показано имён', String(desc.length));
+    block(desc.join('\n'));
+
+    section('Таблицы ПЗУ по длине');
+    var tables = [];
+    for (var j = 0; j < keys.length; j++) {
+      var kk = keys[j], vv = null;
+      try { vv = win[kk]; } catch (e) { continue; }
+      if (Array.isArray(vv) && (vv.length === 256 || vv.length === 68 || vv.length === 1152)) {
+        tables.push(kk + ' -> ' + vv.length);
+      }
+      if (vv && typeof vv === 'object' && !Array.isArray(vv)) {
+        try {
+          for (var p in vv) {
+            var sub = vv[p];
+            if (Array.isArray(sub) && (sub.length === 256 || sub.length === 68 || sub.length === 1152)) {
+              tables.push(kk + '.' + p + ' -> ' + sub.length);
+            }
+          }
+        } catch (e) {}
+      }
+    }
+    if (tables.length) {
+      add('ok', 'Найдено таблиц', String(tables.length));
+      block(tables.join('\n'));
+    } else {
+      add('warn', 'Таблицы по длине не найдены', 'возможно, они внутри объекта или модуля');
+    }
+
+    section('Имена по ключевым словам');
+    var hits = [];
+    for (var m = 0; m < keys.length; m++) {
+      var low = keys[m].toLowerCase();
+      for (var w = 0; w < KW.length; w++) {
+        if (low.indexOf(KW[w]) >= 0) { hits.push(keys[m]); break; }
+      }
+    }
+    if (hits.length) { add('ok', 'Совпадений', String(hits.length)); block(hits.join('\n')); }
+    else add('warn', 'Совпадений нет', 'ключевые слова не встретились среди глобальных имён');
+
+    section('Методы объектов (клавиши, такт, пуск)');
+    var meth = [];
+    for (var a = 0; a < keys.length && meth.length < 120; a++) {
+      var name = keys[a], obj = null;
+      try { obj = win[name]; } catch (e) { continue; }
+      if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) continue;
+      var props = [];
+      try { for (var pr in obj) props.push(pr); } catch (e) { continue; }
+      for (var b = 0; b < props.length; b++) {
+        var pl = props[b].toLowerCase();
+        for (var c = 0; c < KW.length; c++) {
+          if (pl.indexOf(KW[c]) >= 0) { meth.push(name + '.' + props[b]); break; }
+        }
+        if (meth.length >= 120) break;
+      }
+    }
+    if (meth.length) { add('ok', 'Найдено методов', String(meth.length)); block(meth.join('\n')); }
+    else add('warn', 'Методы не найдены', 'объекты с такими свойствами не встретились');
+
+    section('Известные имена (typeof внутри эталона)');
+    var cands = ['ПЗУ', 'ИК1302', 'ИК1303', 'ИК1306', 'ВХ205', 'МК61', 'Б3_34',
+                 'core', 'emulator', 'клавиатура', 'индикатор', 'display', 'keyboard',
+                 'memory', 'MCU', 'Memory', 'процессор'];
+    var found = [];
+    for (var d = 0; d < cands.length; d++) {
+      var cname = cands[d], res = 'нет';
+      try { res = String(win.eval('typeof ' + cname)); } catch (e) { res = 'ошибка'; }
+      found.push(cname + ' -> ' + res);
+    }
+    block(found.join('\n'));
+
+    finish();
+  }
+
+  function finish() {
+    add('info', 'Готово', 'нажми «Скопировать отчёт» и вставь текст в чат');
+  }
+
+  document.getElementById('copy').onclick = function () {
+    var text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        document.getElementById('copy').textContent = 'Скопировано';
+      }, function () {
+        document.getElementById('copy').textContent = 'Не вышло — выдели текст вручную';
+      });
+    } else {
+      document.getElementById('copy').textContent = 'Буфер недоступен';
+    }
+  };
+
+  document.getElementById('again').onclick = function (e) {
+    e.preventDefault();
+    location.href = location.pathname + '?v=1&t=' + Date.now();
+  };
+})();
+</script>
+</body>
+</html>
