@@ -154,27 +154,31 @@
          tr2: td1 (Р0…Р14) | td2 (С_4…С_0) | td3 (В_4…В_0) | td4 (кнопки)
          tr3: td1 colspan2 (Счётчик команд, id=СК)
 
-     Целевой вид (по просьбе):
+     Целевой вид:
 
-       ┌──────────────────────────────────┐
-       │ РЕГИСТРЫ   0:[   ] 7:[   ]       │
-       │            1:[   ] 8:[   ]  ...  │
-       │ СТЕК      ВОЗВРАТЫ   ┌─────────┐ │
-       │ T:[   ]   В4:[   ]   │Прочитать│ │
-       │ Z:[   ]   В3:[   ]   │ Ввести  │ │
-       │ Y:[   ]   В2:[   ]   │  Стоп   │ │
-       │ X:[   ]   В1:[   ]   └─────────┘ │
-       │ X1:[  ]   В0:[   ]               │
-       │ ─────────────────────────────── │
-       │ Счётчик команд                   │
-       │ [   ]                            │
-       └──────────────────────────────────┘
+       ┌──────────────────────────────────────┐
+       │ РЕГИСТРЫ 0:[  ] 7:[  ]  ┌──────────┐ │
+       │          1:[  ] 8:[  ]  │Прочитать │ │
+       │          2:[  ] 9:[  ]  │ Ввести   │ │
+       │          3:[  ] A:[  ]  │  Стоп    │ │
+       │          4:[  ] B:[  ]  └──────────┘ │
+       │          5:[  ] C:[  ]               │
+       │          6:[  ] D:[  ]   СЧЁТЧИК     │
+       │                 E:[  ]   [   ]       │
+       │ СТЕК      ВОЗВРАТЫ                   │
+       │ T:[  ]    В4:[  ]                    │
+       │ Z:[  ]    В3:[  ]                    │
+       │ Y:[  ]    В2:[  ]                    │
+       │ X:[  ]    В1:[  ]                    │
+       │ X1:[ ]    В0:[  ]                    │
+       └──────────────────────────────────────┘
 
-     Как сделано: tbody — flex с переносом, tr — display:contents,
-     у каждого td свой order. Кнопки — отдельная колонка справа,
-     выстроены в столбик через flex-direction:column.
-     Вложенные таблицы регистров/стека НЕ трогаем — они держат
-     ровную сетку «подпись | поле». */
+     Как сделано: tbody — CSS Grid из трёх колонок (1fr 1fr 88px),
+     tr — display:contents, каждому td заданы grid-column и grid-row.
+     Кнопки состояния стоят в правой колонке первой строки — рядом
+     с регистрами, а счётчик команд занял их прежнее место.
+     Вложенные таблицы регистров/стека/возвратов НЕ трогаем — они
+     держат ровную сетку «подпись | поле». */
   var CORE_CSS = [
     /* ——— база: светлая бумага ——— */
     'html{overflow:auto!important;height:auto!important;background:#eef1f5!important}',
@@ -216,52 +220,58 @@
       'border:1px solid #d3dae3!important;border-radius:10px!important;' +
       'box-shadow:0 1px 0 rgba(20,30,45,.04)!important}',
 
-    /* ——— внешняя таблица: tbody = flex, строки растворяются ——— */
+    /* ——— внешняя таблица: tbody = GRID 3 колонки, строки растворяются ——— */
     '#Таблица_регистров>table{display:block!important;width:100%!important;' +
       'border-collapse:collapse!important;border:0!important;margin:0!important}',
-    '#Таблица_регистров>table>tbody{display:flex!important;flex-wrap:wrap!important;' +
-      'width:100%!important;align-items:flex-start!important}',
+    '#Таблица_регистров>table>tbody{display:grid!important;' +
+      'grid-template-columns:1fr 1fr 88px!important;' +
+      'grid-auto-rows:auto!important;gap:5px 6px!important;' +
+      'align-items:start!important;width:100%!important}',
     '#Таблица_регистров>table>tbody>tr{display:contents!important}',
     '#Таблица_регистров>table>tbody>tr>td{display:block!important;border:0!important;' +
       'padding:0!important;text-align:left!important;box-sizing:border-box!important;' +
-      'float:none!important;min-width:0!important}',
+      'float:none!important;min-width:0!important;width:auto!important;margin:0!important}',
 
     /* шапку «Регистры:/Стек:/Возвраты:/Состояние:» убираем — подписи дадим сами */
     '#Таблица_регистров>table>tbody>tr:nth-child(1){display:none!important}',
 
-    /* 1) РЕГИСТРЫ — во всю ширину, две колонки вплотную */
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1){order:1;' +
-      'flex:0 0 100%!important;width:100%!important;margin:0 0 5px!important}',
+    /* 1) РЕГИСТРЫ — строка 1, первые две колонки */
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1){' +
+      'grid-column:1 / 3!important;grid-row:1!important}',
 
-    /* 2) СТЕК — слева, фиксированная колонка */
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2){order:2;' +
-      'flex:0 0 auto!important;width:96px!important;margin:0 6px 0 0!important}',
-
-    /* 3) ВОЗВРАТЫ — рядом, фиксированная колонка */
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3){order:3;' +
-      'flex:0 0 auto!important;width:96px!important;margin:0!important;' +
-      'padding:0 0 0 8px!important;border-left:1px dashed #dde3ea!important}',
-
-    /* 4) КНОПКИ Прочитать/Ввести/Стоп — столбиком в правом углу */
-    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4){order:4;' +
-      'flex:0 0 auto!important;width:82px!important;margin:0 0 0 auto!important;' +
-      'padding:0 0 0 6px!important;display:flex!important;flex-direction:column!important;' +
-      'gap:3px!important;border-left:1px dashed #dde3ea!important}',
+    /* 2) КНОПКИ Прочитать/Ввести/Стоп — строка 1, правая колонка,
+          выстроены столбиком у самого верха, рядом с регистрами */
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4){' +
+      'grid-column:3!important;grid-row:1!important;display:flex!important;' +
+      'flex-direction:column!important;justify-content:flex-start!important;gap:4px!important;' +
+      'align-self:start!important;padding:0 0 0 6px!important;' +
+      'border-left:1px dashed #dde3ea!important}',
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4)>input[type="button"]{' +
       'flex:0 0 auto!important;width:100%!important;min-width:0!important;' +
-      'height:22px!important;margin:0!important;padding:0 2px!important;' +
+      'height:24px!important;margin:0!important;padding:0 2px!important;' +
       'border-radius:6px!important;font-size:10px!important}',
 
-    /* 5) СЧЁТЧИК КОМАНД — под чертой, во всю ширину */
-    '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1){order:5;' +
-      'flex:0 0 100%!important;width:100%!important;margin:6px 0 0!important;' +
-      'padding-top:5px!important;border-top:1px dashed #cfd8e2!important;font-size:0!important}',
+    /* 3) СТЕК — строка 2, первая колонка */
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2){' +
+      'grid-column:1!important;grid-row:2!important}',
+
+    /* 4) ВОЗВРАТЫ — строка 2, вторая колонка */
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3){' +
+      'grid-column:2!important;grid-row:2!important;' +
+      'padding:0 0 0 8px!important;border-left:1px dashed #dde3ea!important}',
+
+    /* 5) СЧЁТЧИК КОМАНД — строка 2, правая колонка: встал на место кнопок */
+    '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1){' +
+      'grid-column:3!important;grid-row:2!important;' +
+      'padding:0 0 0 6px!important;border-left:1px dashed #dde3ea!important;' +
+      'font-size:0!important;align-self:start!important;margin:0!important}',
     '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1)::before{' +
-      'content:"Счётчик команд";display:block!important;font-size:9.5px!important;' +
-      'font-weight:700!important;letter-spacing:.6px!important;color:#43505d!important;' +
-      'text-transform:uppercase!important;margin:0 0 2px!important}',
+      'content:"Счётчик";display:block!important;font-size:8.5px!important;' +
+      'font-weight:700!important;letter-spacing:.4px!important;color:#43505d!important;' +
+      'text-transform:uppercase!important;margin:0 0 2px!important;line-height:1.1!important}',
     '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1) input[type="text"]{' +
-      'width:64px!important;max-width:64px!important;height:18px!important;font-size:11px!important}',
+      'width:100%!important;max-width:100%!important;height:20px!important;' +
+      'font-size:12px!important}',
 
     /* ——— подписи групп вместо убранной шапки ——— */
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1)::before{' +
@@ -286,7 +296,7 @@
 
     /* регистры: вторая пара колонок (7…E) ближе к первой (0…6) */
     '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1) table td:nth-child(3){' +
-      'padding-left:14px!important}',
+      'padding-left:12px!important}',
 
     /* ——— поля: все одной длины и ширины ——— */
     '#Таблица_регистров input[type="text"]{width:64px!important;max-width:64px!important;' +
@@ -300,7 +310,7 @@
     'span{font-size:10.5px!important;color:#2a3138!important}',
 
     /* ——— поле кода программы ——— */
-    '#Код{display:block!important;width:auto!important;height:96px!important;' +
+    '#Код{display:block!important;width:auto!important;height:110px!important;' +
       'margin:0 0 5px!important;padding:5px 7px!important;box-sizing:border-box!important;' +
       'font-size:11px!important;line-height:1.45!important;background:#ffffff!important;' +
       'color:#14181d!important;border:1px solid #bcc5d0!important;border-radius:8px!important;' +
@@ -827,7 +837,7 @@
     var fld = coreField();
     var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v18</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v19</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · поле кода: ' + fldName +
       ' · нажатий ' + presses +
