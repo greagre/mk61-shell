@@ -6,17 +6,21 @@
 <title>Эмулятор МК-61 · v3</title>
 <!--
   shell-v3.html — надстройка над shell-v2.html
-  Создан: 2 декабря 2026, 02:40 (МСК)
+  Обновлён: 2 декабря 2026, 02:56 (МСК)
 
   Что делает:
-   1) читает shell-v2.html;
-   2) подменяет подписи над клавишами: F-функции и K-функции;
-   3) красит F-подписи жёлтым, K-подписи голубым — в каждой из трёх тем свой оттенок;
-   4) выводит страницу как есть.
+   1) читает shell-v2.html и подменяет подписи над клавишами;
+   2) красит F-подписи жёлтым, K-подписи голубым — в каждой теме свой оттенок;
+   3) клавишу F делает жёлтой, как на эталоне, K — с голубой рамкой;
+   4) при нажатии F или K раскрывает соответствующие подписи крупно (2,5 с),
+      а при нажатии обычной клавиши сразу возвращает мелкий вид;
+   5) даёт отклик на нажатие: клавиша слегка сжимается и светлеет.
+
+  Где править подписи: массив LABELS ниже. Ключ — текст клавиши,
+  значение: [функция по F, функция по K]. Пустая строка — подписи нет.
 
   Остальное (ядро, индикатор, регистры, лента нажатий, библиотека) — из v2 без правок.
-
-  Требования: при первом открытии нужен интернет (читает v2). Дальше ядро уже из памяти.
+  Требования: при первом открытии нужен интернет (читает v2).
   Откат: открыть shell.html или shell-v2.html — они не тронуты.
 -->
 <style>
@@ -31,18 +35,7 @@
 (function(){
   var SRC = './shell-v2.html?v=1';
 
-  var PATCH_CSS = [
-    'html{--lblF:#8A6A00;--lblK:#14608F}',
-    'html[data-theme="light"]{--lblF:#8A6A00;--lblK:#14608F}',
-    'html[data-theme="gray"]{--lblF:#7A5C00;--lblK:#145E8F}',
-    'html[data-theme="dark"]{--lblF:#F2D06B;--lblK:#8ED0F5}',
-    'html[data-theme="mk61"]{--lblF:#B8860B;--lblK:#1B5E8C}',
-    '.s{color:var(--lblF)!important;font-weight:600}',
-    '.d{color:var(--lblK)!important;font-weight:600;font-size:9px}',
-    '.k .s,.k .d{color:inherit!important;opacity:.85}'
-  ].join('');
-
-  var PATCH = {
+  var LABELS = {
     '→':    ['x<0',''],
     '←':    ['x=0',''],
     'В/О':  ['x≥0',''],
@@ -73,28 +66,103 @@
     'Cx':   ['','CF · ИНВ']
   };
 
+  var PATCH_CSS = [
+    'html{--lblF:#8A6A00;--lblK:#14608F}',
+    'html[data-theme="light"]{--lblF:#8A6A00;--lblK:#14608F}',
+    'html[data-theme="gray"]{--lblF:#7A5C00;--lblK:#145E8F}',
+    'html[data-theme="dark"]{--lblF:#F4CE5C;--lblK:#8FD2F7}',
+    'html[data-theme="mk61"]{--lblF:#8B6A12;--lblK:#1B5E8C}',
+
+    '.s{color:var(--lblF)!important;font-weight:600}',
+    '.d{color:var(--lblK)!important;font-weight:600;font-size:9px;line-height:1;',
+    '   position:absolute!important;right:4px;top:3px;pointer-events:none}',
+
+    '.f{background:linear-gradient(180deg,#F7DC6A,#EBC63A)!important;',
+    '   color:#1b1b1b!important;border-color:#C9A400!important}',
+    '.f .s,.f .d{color:#5A4300!important}',
+
+    'button:active,.btn:active,.key:active,[role=button]:active{',
+    '   transform:scale(.965);filter:brightness(1.12)}',
+
+    'body[data-mod="f"] .s{font-size:13px!important;opacity:1!important}',
+    'body[data-mod="f"] .d{opacity:.22!important}',
+    'body[data-mod="k"] .d{font-size:14px!important;opacity:1!important;top:1px;right:2px}',
+    'body[data-mod="k"] .s{opacity:.22!important}',
+
+    '[data-role="mod-f"].active,[data-role="mod-k"].active{transform:scale(.97)}',
+    'body[data-mod="f"] [data-role="mod-f"]{box-shadow:0 0 0 3px rgba(242,210,107,.85),0 0 16px rgba(242,210,107,.55)}',
+    'body[data-mod="k"] [data-role="mod-k"]{box-shadow:0 0 0 3px rgba(142,208,245,.9),0 0 16px rgba(142,208,245,.55)}'
+  ].join('');
+
   var PATCH_JS = [
     '(function(){',
-    '  var CSS=' + JSON.stringify(PATCH_CSS) + ';',
-    '  var st=document.createElement("style");',
-    '  st.id="v3-labels"; st.textContent=CSS;',
-    '  (document.head||document.documentElement).appendChild(st);',
-    '  var P0=' + JSON.stringify(PATCH) + ';',
-    '  function norm(s){return String(s||"").trim().replace(/[\\u2013\\u2014]/g,"\\u2212").replace(/-/g,"\\u2212");}',
-    '  var P={},key;',
-    '  for(key in P0){ if(Object.prototype.hasOwnProperty.call(P0,key)) P[norm(key)]=P0[key]; }',
-    '  try{',
-    '    if(typeof KEYS!=="undefined" && KEYS && KEYS.length){',
-    '      for(var i=0;i<KEYS.length;i++){',
-    '        var k=KEYS[i];',
-    '        var p=P[norm(k.t)];',
-    '        if(!p) continue;',
-    '        k.s=p[0]||"";',
-    '        if(p[1]){ k.d=p[1]; } else { delete k.d; }',
-    '      }',
-    '      if(typeof buildKeys==="function") buildKeys();',
-    '    } else { console.warn("v3-labels: KEYS не найдены"); }',
-    '  }catch(e){ console.warn("v3-labels:",e); }',
+    'var css=' + JSON.stringify(PATCH_CSS) + ';',
+    'var st=document.createElement("style");st.id="v3-labels";st.textContent=css;',
+    '(document.head||document.documentElement).appendChild(st);',
+
+    'var P0=' + JSON.stringify(LABELS) + ';',
+    'function norm(s){return String(s||"").trim().replace(/[\\u2013\\u2014]/g,"\\u2212").replace(/-/g,"\\u2212").replace(/\\s+/g,"");}',
+    'var P={},key;',
+    'for(key in P0){if(Object.prototype.hasOwnProperty.call(P0,key))P[norm(key)]=P0[key];}',
+
+    'try{',
+    '  if(typeof KEYS!=="undefined"&&KEYS&&KEYS.length){',
+    '    for(var i=0;i<KEYS.length;i++){',
+    '      var k=KEYS[i],p=P[norm(k.t)];',
+    '      if(!p)continue;',
+    '      k.s=p[0]||"";',
+    '      if(p[1])k.d=p[1];else delete k.d;',
+    '    }',
+    '    if(typeof buildKeys==="function")buildKeys();',
+    '  }',
+    '}catch(e){console.warn("v3-labels:",e);}',
+
+    'function decorate(){',
+    '  var ds=document.querySelectorAll(".d");',
+    '  for(var i=0;i<ds.length;i++){',
+    '    var el=ds[i],p=el.parentElement;',
+    '    if(p&&getComputedStyle(p).position==="static")p.style.position="relative";',
+    '  }',
+    '  var cand=document.querySelectorAll("button,.btn,.key,.f,.fn,[role=button]");',
+    '  for(var j=0;j<cand.length;j++){',
+    '    var b=cand[j];',
+    '    if(b.getAttribute("data-role"))continue;',
+    '    var txt=(b.textContent||"").replace(/\\s+/g,"");',
+    '    if(txt==="F"){',
+    '      b.style.background="linear-gradient(180deg,#F7DC6A,#EBC63A)";',
+    '      b.style.color="#1b1b1b";',
+    '      b.style.borderColor="#C9A400";',
+    '      b.setAttribute("data-role","mod-f");',
+    '    }else if(txt==="K"){',
+    '      b.style.borderColor="#3EA9DD";',
+    '      b.setAttribute("data-role","mod-k");',
+    '    }',
+    '  }',
+    '}',
+    'decorate();',
+    'var tries=0,dt=setInterval(function(){decorate();if(++tries>10)clearInterval(dt);},400);',
+
+    'var modTimer=0;',
+    'function setMod(m){',
+    '  if(!document.body)return;',
+    '  document.body.setAttribute("data-mod",m);',
+    '  clearTimeout(modTimer);',
+    '  modTimer=setTimeout(function(){document.body.removeAttribute("data-mod");},2500);',
+    '}',
+    'function dropMod(){',
+    '  clearTimeout(modTimer);',
+    '  modTimer=setTimeout(function(){if(document.body)document.body.removeAttribute("data-mod");},260);',
+    '}',
+    'document.addEventListener("click",function(e){',
+    '  var t=e.target;',
+    '  while(t&&t.nodeType===1&&t!==document.body){',
+    '    var r=t.getAttribute&&t.getAttribute("data-role");',
+    '    if(r==="mod-f"){setMod("f");return;}',
+    '    if(r==="mod-k"){setMod("k");return;}',
+    '    t=t.parentElement;',
+    '  }',
+    '  if(document.body&&document.body.hasAttribute("data-mod"))dropMod();',
+    '},true);',
     '})();'
   ].join('\n');
 
