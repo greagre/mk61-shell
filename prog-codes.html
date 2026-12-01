@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Коды МК-61 и запись программы — v1</title>
+<style>
+:root{--bg:#0f1115;--fg:#e7e9ec;--mut:#9aa3ad;--card:#171a21;--line:#2a2f3a;--ok:#3fb950;--fail:#f85149;--warn:#d29922}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+h1{font-size:18px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+textarea{width:100%;min-height:70px;background:#0c0e12;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px ui-monospace,monospace}
+button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-size:14px;margin:6px 6px 0 0;cursor:pointer}
+button.sec{background:#30363d}
+.row{padding:3px 0;font-size:14px;font-family:ui-monospace,monospace}
+.ok{color:var(--ok)}.fail{color:var(--fail)}.warn{color:var(--warn)}.info{color:var(--mut)}
+table{width:100%;border-collapse:collapse;font:13px ui-monospace,monospace}
+th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:500}
+.bad{color:var(--fail)}
+.hint{font-size:12px;color:var(--mut);margin-top:8px}
+code{background:#0c0e12;padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>Коды команд МК-61 → память ядра</h1>
+<div class="sub">v1 · программа вводится текстом, раскладывается в коды и пишется в память с адреса 00</div>
+
+<div class="card">
+  <textarea id="prog">2 4 × 6 =</textarea>
+  <div>
+    <button id="parse">Разложить в коды</button>
+    <button id="write" class="sec">Записать в память</button>
+    <button id="run" class="sec">Прогнать 168 тактов</button>
+  </div>
+  <div class="hint">Пробелы необязательны. <code>*</code>=×, <code>/</code>=÷, <code>-</code>=−. Составные: 10^x, 1/x, x^y, x², sin⁻¹, Cx, В↑, ВП, /-/, |x|, ЗН, [x], {x}, max, f 0, П→x1…x→Пe.</div>
+</div>
+
+<div class="card" id="log"></div>
+<div class="card" id="parsed"></div>
+<div class="card" id="runbox"></div>
+<div class="card" id="tablebox"></div>
+<button id="copy" class="sec">Скопировать отчёт</button>
+
+<script>
+(function () {
+  'use strict';
+
+  var CODES = [
+    ['0',0x00],['1',0x01],['2',0x02],['3',0x03],['4',0x04],
+    ['5',0x05],['6',0x06],['7',0x07],['8',0x08],['9',0x09],
+    [',',0x0A],['/-/',0x0B],['ВП',0x0C],['Cx',0x0D],['В↑',0x0E],
+    ['+',0x10],['−',0x11],['×',0x12],['÷',0x13],['=',0x14],
+    ['10^x',0x15],['e^x',0x16],['lg',0x17],['ln',0x18],
+    ['sin⁻¹',0x19],['cos⁻¹',0x1A],['tg⁻¹',0x1B],
+    ['sin',0x1C],['cos',0x1D],['tg',0x1E],
+    ['π',0x20],['√',0x21],['x²',0x22],['1/x',0x23],['x^y',0x24],['f 0',0x25],
+    ['|x|',0x31],['ЗН',0x32],['[x]',0x34],['{x}',0x35],['max',0x36]
+  ];
+  var MAP = {};
+  CODES.forEach(function (p) { MAP[p[0]] = p[1]; });
+  var ALIAS = { '*':'×', '/':'÷', '-':'−', 'x2':'x²', 'arcsin':'sin⁻¹', 'arccos':'cos⁻¹', 'arctg':'tg⁻¹' };
+
+  var lines = [];
+  var logEl = document.getElementById('log');
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+  function add(kind,label,text){
+    var cls = kind==='ok'?'ok':kind==='fail'?'fail':kind==='warn'?'warn':'info';
+    var d = document.createElement('div');
+    d.className = 'row ' + cls;
+    d.innerHTML = '[' + kind + '] <b>' + esc(label) + '</b>' + (text ? ' :: ' + esc(text) : '');
+    logEl.appendChild(d);
+    lines.push('[' + kind + '] ' + label + (text ? ' :: ' + text : ''));
+  }
+
+  function lookup(tok) {
+    var t = ALIAS[tok] || tok;
+    if (Object.prototype.hasOwnProperty.call(MAP, t)) return MAP[t];
+    var m = /^(?:П→x|п→x|П->x)([0-9A-Ea-e])$/.exec(tok) || /^(?:П→x|п→x)([0-9a-eA-E])$/.exec(tok);
+    if (m) return 0x40 | parseInt(m[1], 16);
+    var m2 = /^(?:x→П|x->П|х→п)([0-9A-Ea-e])$/.exec(tok);
+    if (m2) return 0x60 | parseInt(m2[1], 16);
+    return null;
+  }
+
+  function tokenize(text) {
+    var raw = text.replace(/\n/g, ' ').split(/\s+/).filter(Boolean);
+    var out = [];
+    raw.forEach(function (tok) {
+      if (lookup(tok) !== null) { out.push(tok); return; }
+      Array.from(tok).forEach(function (ch) { out.push(ch); });
+    });
+    return out;
+  }
+
+  function hex2(v){ return '0x' + ('0' + v.toString(16).toUpperCase()).slice(-2); }
+  function hex6(v){ var s = (v >>> 0).toString(16).toUpperCase(); while (s.length < 6) s = '0' + s; return '0x' + s; }
+
+  var state = { codes: [], bad: [] };
+
+  function showParsed() {
+    var box = document.getElementById('parsed');
+    var toks = tokenize(document.getElementById('prog').value);
+    var codes = [], bad = [], rows = '';
+    toks.forEach(function (tok) {
+      var c = lookup(tok);
+      if (c === null) { bad.push(tok); return; }
+      codes.push(c);
+      rows += '<tr><td>' + ('0' + codes.length - 1).slice(-2) + '</td><td>' + hex2(c) + '</td><td>' + esc(tok) + '</td></tr>';
+    });
+    state.codes = codes;
+    state.bad = bad;
+    box.innerHTML = '<div class="row info">Токенов: ' + toks.length + ', опознано: ' + codes.length + ', не опознано: ' + bad.length + '</div>' +
+      (bad.length ? '<div class="row fail">Не опознано: ' + esc(bad.join(', ')) + '</div>' : '') +
+      (codes.length ? '<table><tr><th>Адрес</th><th>Код</th><th>Клавиша</th></tr>' + rows + '</table>' : '');
+    lines.push('Разбор: токенов ' + toks.length + ', кодов ' + codes.length + ', не опознано ' + bad.length + (bad.length ? ' (' + bad.join(', ') + ')' : ''));
+    return codes;
+  }
+
+  function buildCore() {
+    var core = new MCU();
+    var mem = null;
+    if (core.memory && typeof core.memory === 'object') mem = core.memory;
+    if (!mem) { mem = new Memory(); try { core.memory = mem; } catch (e) {} }
+    core.loadRom(IK1302_UROM, IK1302_MROM, IK1302_SROM, 1);
+    return { core: core, mem: mem };
+  }
+
+  function writeMem(mem, addr, code) {
+    if (typeof mem.writeAddr === 'function') { mem.writeAddr(addr, code); return 'writeAddr'; }
+    if (mem.M && typeof mem.M.length === 'number') { mem.M[addr] = code; return 'M[]'; }
+    if (Array.isArray(mem.data)) { mem.data[addr] = code; return 'data[]'; }
+    return null;
+  }
+  function readMem(mem, addr) {
+    if (typeof mem.readAddr === 'function') return mem.readAddr(addr);
+    if (mem.M) return mem.M[addr];
+    if (Array.isArray(mem.data)) return mem.data[addr];
+    return null;
+  }
+
+  var loaded = false;
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src + '?t=' + Date.now();
+      s.onload = function () { res(); };
+      s.onerror = function () { rej(new Error(src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  (async function () {
+    add('ok', 'Версия страницы', 'v1 — коды МК-61, запись в память, прогон');
+    try {
+      await loadScript('synchro.js');
+      await loadScript('microcommands.js');
+      await loadScript('memory.js');
+      await loadScript('mcu.js');
+      loaded = true;
+      add('ok', 'Скрипты', 'synchro.js, microcommands.js, memory.js, mcu.js подключены');
+      add('info', 'Таблицы ПЗУ', 'синхро ' + IK1302_SROM.length + ', микрокоманды ' + IK1302_UROM.length + ', команды ' + IK1302_MROM.length);
+    } catch (e) {
+      add('fail', 'Скрипты', 'не удалось подключить: ' + e.message);
+    }
+  })();
+
+  document.getElementById('parse').onclick = function () { showParsed(); };
+
+  document.getElementById('write').onclick = function () {
+    if (!loaded) { add('fail', 'Запись', 'ядро не загружено'); return; }
+    var codes = showParsed();
+    if (!codes.length) { add('fail', 'Запись', 'нет кодов'); return; }
+    var b = buildCore();
+    if (!b.core.romReady) { add('fail', 'Запись', 'romReady = false'); return; }
+    var how = writeMem(b.mem, 0, codes[0]);
+    if (!how) { add('fail', 'Запись', 'память не отдаёт ни writeAddr, ни массива'); return; }
+    for (var i = 1; i < codes.length; i++) writeMem(b.mem, i, codes[i]);
+    var back = [];
+    for (var j = 0; j < codes.length; j++) back.push(readMem(b.mem, j));
+    var same = back.every(function (v, k) { return (v & 0xFF) === (codes[k] & 0xFF); });
+    add(same ? 'ok' : 'fail', 'Запись в память', how + ', адреса 00–' + ('0' + (codes.length - 1)).slice(-2) + ', обратное чтение ' + (same ? 'совпало' : 'НЕ совпало'));
+    add('info', 'Что легло', back.map(function (v) { return (v === null || v === undefined) ? '--' : ('0' + (v & 0xFF).toString(16).toUpperCase()).slice(-2); }).join(' '));
+    window.__b = b;
+  };
+
+  document.getElementById('run').onclick = function () {
+    if (!loaded) { add('fail', 'Прогон', 'ядро не загружено'); return; }
+    var b = window.__b;
+    if (!b) { add('fail', 'Прогон', 'сначала запиши программу в память'); return; }
+    try {
+      var snaps = [], lastAkChange = -1, prevAk = null;
+      for (var i = 0; i < 168; i++) {
+        b.core.tick();
+        snaps.push({ n: i + 1, mt: b.core.microtick, AK: b.core.AK, ASP: b.core.ASP, AMK: b.core.AMK, mcmd: b.core.mcmd });
+        if (prevAk !== null && b.core.AK !== prevAk) lastAkChange = i + 1;
+        prevAk = b.core.AK;
+      }
+      var rows = '';
+      snaps.slice(0, 12).forEach(function (s) {
+        rows += '<tr><td>' + s.n + '</td><td>' + s.mt + '</td><td>' + hex2(s.AK) + '</td><td>' + hex2(s.ASP) + '</td><td>' + s.AMK + '</td><td>' + hex6(s.mcmd) + '</td></tr>';
+      });
+      document.getElementById('runbox').innerHTML =
+        '<div class="row ok">Прогон 168 тактов: без ошибок, microtick в конце = ' + b.core.microtick + '</div>' +
+        '<div class="row info">Последняя смена AK: такт ' + lastAkChange + ', AK в конце = ' + hex2(b.core.AK) + '</div>' +
+        '<table><tr><th>такт</th><th>mt</th><th>AK</th><th>ASP</th><th>AMK</th><th>mcmd</th></tr>' + rows + '</table>';
+      lines.push('Прогон 168 тактов: ок, microtick=' + b.core.microtick + ', последняя смена AK на такте ' + lastAkChange + ', AK=' + hex2(b.core.AK));
+    } catch (e) {
+      add('fail', 'Прогон', 'ошибка: ' + e.message);
+    }
+  };
+
+  var tb = '<table><tr><th>Клавиша</th><th>Код</th><th>Клавиша</th><th>Код</th></tr>';
+  for (var i = 0; i < CODES.length; i += 2) {
+    var a = CODES[i], c = CODES[i + 1];
+    tb += '<tr><td>' + esc(a[0]) + '</td><td>' + hex2(a[1]) + '</td><td>' + (c ? esc(c[0]) : '') + '</td><td>' + (c ? hex2(c[1]) : '') + '</td></tr>';
+  }
+  tb += '<tr><td>П→x r</td><td>4r</td><td>x→П r</td><td>6r</td></tr></table>';
+  document.getElementById('tablebox').innerHTML = tb;
+
+  document.getElementById('copy').onclick = function () {
+    var text = lines.join('\n');
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { alert('Отчёт скопирован'); }, function () { window.prompt('Скопируй:', text); });
+    else window.prompt('Скопируй:', text);
+  };
+})();
+</script>
+</body>
+</html>
