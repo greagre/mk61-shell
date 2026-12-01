@@ -153,12 +153,28 @@
     'body{margin:0!important;padding:8px!important;background:#0f1115!important;' +
       'color:#e8edf3!important;overflow:auto!important;' +
       'font-family:-apple-system,Roboto,Arial,sans-serif!important}',
-    'body>div{display:block!important;width:auto!important;height:auto!important}',
-    '#Калькулятор,#каретка,#верхняя_часть,.прозр_кнопка,.прозр_перекл,.перекл,.разряд{display:none!important}',
+    /* главное: шаблон корпуса #_МК-61 объявлен инлайново как display:none,
+       а правило body>div с !important его перебивало — фотография всплывала */
+    '#_МК-61{display:none!important}',
+    'body>div:not(#_МК-61){display:block!important;width:auto!important;height:auto!important}',
+    '#каретка,#верхняя_часть,.прозр_кнопка,.прозр_перекл,.перекл{display:none!important}',
+    /* корпус оставляем видимым ради знакомест индикатора,
+       но убираем саму фотографию и прозрачные клавиши поверх неё */
+    '#Калькулятор{display:block!important;width:auto!important;height:auto!important;' +
+      'padding:6px 2px!important}',
+    '#Калькулятор>div{display:block!important;width:auto!important;height:auto!important;' +
+      'position:static!important}',
+    '#Калькулятор img[src^="data:image/jpg"]{display:none!important}',
+    '#Калькулятор .прозр_кнопка,#Калькулятор .прозр_перекл{display:none!important}',
+    '#Калькулятор .бел_т{display:none!important}',
+    '#Калькулятор img[data-название^="Знакоместо_"]{position:static!important;' +
+      'width:auto!important;height:30px!important;margin:0 1px!important;' +
+      'image-rendering:pixelated!important;vertical-align:middle!important}',
+    '#Калькулятор img[data-название^="Запятая_"]{display:none!important}',
     '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;' +
       'margin:0!important;border:0!important;background:none!important}',
-    '#Общая_таблица>tbody{display:block!important;width:100%!important}',
-    '#Общая_таблица>tbody>tr{display:block!important;width:100%!important}',
+    '#Общая_таблица>tbody{display:block!important;width:100%}',
+    '#Общая_таблица>tbody>tr{display:block!important;width:100%}',
     '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;' +
       'height:auto!important;border:0!important;padding:0!important;text-align:left!important}',
     '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 8px!important;' +
@@ -699,7 +715,7 @@
     var fld = coreField();
     var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v13</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v14</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · поле кода: ' + fldName +
       ' · нажатий ' + presses +
