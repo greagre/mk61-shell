@@ -82,14 +82,14 @@
     overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;
-    background:#f2f4f7;z-index:50}
-  #core.show{left:0;top:0;width:100vw;height:calc(100vh - 56px)}
+    background:#eef1f5;z-index:50}
+  #core.show{left:0;top:0;width:100vw;height:calc(100vh - 54px)}
   #coreBar{display:none;position:fixed;left:0;bottom:0;right:0;z-index:51;
     background:var(--panel);border-top:1px solid var(--line);
-    padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+    padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
   #coreBar.show{display:flex;gap:8px}
   #coreBar button{flex:1 1 auto;background:#202834;color:var(--txt);border:1px solid var(--line);
-    border-radius:10px;padding:11px 14px;font-size:14px;font-weight:600}
+    border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600}
   #coreBar button:active{background:#27313d}
 </style>
 </head>
@@ -145,24 +145,31 @@
   ];
   var KEY = 'mk61_core_html_v4';
 
-  /* переоформление ядра при показе внутри оболочки — СВЕТЛАЯ тема.
-     В ядре структура: #Общая_таблица → td#Калькулятор (фото корпуса
-     и знакоместа индикатора) + #Таблица_регистров. Фотографию корпуса
-     и прозрачные клавиши скрываем, знакоместа оставляем. */
+  /* Переоформление ядра при показе внутри оболочки.
+     Задача: всё на одном экране телефона, строгий порядок сверху вниз:
+       1) знакоместа индикатора
+       2) Регистры (0–6 | 7–E)
+       3) Стек (T/Z/Y/X/X1) слева, Возвраты (В4…В0) справа
+       4) Счётчик команд
+       5) кнопки: Прочитать / Ввести / Стоп
+       6) поле кода программы, кнопки памяти, галочки
+     Фотографию корпуса и прозрачные клавиши скрываем по элементам,
+     сам #Калькулятор не прячем — в нём живут знакоместа. */
   var CORE_CSS = [
-    'html{overflow:auto!important;height:auto!important;background:#f2f4f7!important}',
-    'body{margin:0!important;padding:8px!important;background:#f2f4f7!important;' +
-      'color:#1a1d21!important;overflow:auto!important;' +
-      'font-family:-apple-system,Roboto,Arial,sans-serif!important}',
-    /* шаблон корпуса #_МК-61 объявлен инлайново как display:none,
-       а правило body>div с !important его перебивало — фотография всплывала */
+    /* ——— база: светлая бумага, плотные отступы ——— */
+    'html{overflow:auto!important;height:auto!important;background:#eef1f5!important}',
+    'body{margin:0!important;padding:4px 6px 6px!important;background:#eef1f5!important;' +
+      'color:#1a1d21!important;overflow:auto!important;font-size:11px!important;' +
+      'line-height:1.25!important;font-family:-apple-system,Roboto,Arial,sans-serif!important}',
     '#_МК-61{display:none!important}',
     'body>div:not(#_МК-61){display:block!important;width:auto!important;height:auto!important}',
     '#каретка,#верхняя_часть,.прозр_кнопка,.прозр_перекл,.перекл{display:none!important}',
-    /* корпус оставляем видимым ради знакомест индикатора,
-       но убираем саму фотографию и прозрачные клавиши поверх неё */
+
+    /* ——— 1. индикатор: только знакоместа, компактно ——— */
     '#Калькулятор{display:block!important;width:auto!important;height:auto!important;' +
-      'padding:6px 2px!important}',
+      'min-height:0!important;padding:2px 4px!important;margin:0 0 4px!important;' +
+      'background:#e3ede4!important;border:1px solid #cfdcd2!important;' +
+      'border-radius:8px!important;line-height:0!important}',
     '#Калькулятор>div{display:block!important;width:auto!important;height:auto!important;' +
       'position:static!important}',
     '#Калькулятор img[src^="data:image/jpg"]{display:none!important}',
@@ -170,56 +177,106 @@
     '#Калькулятор .прозр_кнопка,#Калькулятор .прозр_перекл{display:none!important}',
     '#Калькулятор .бел_т{display:none!important}',
     '#Калькулятор img[data-название^="Знакоместо_"]{position:static!important;' +
-      'width:auto!important;height:30px!important;margin:0 1px!important;' +
+      'width:auto!important;height:22px!important;margin:0 1px!important;' +
       'image-rendering:pixelated!important;vertical-align:middle!important}',
     '#Калькулятор img[data-название^="Запятая_"]{display:none!important}',
+
+    /* ——— общая таблица → просто блок ——— */
     '#Общая_таблица{display:block!important;width:100%!important;height:auto!important;' +
       'margin:0!important;border:0!important;background:none!important}',
-    '#Общая_таблица>tbody{display:block!important;width:100%}',
-    '#Общая_таблица>tbody>tr{display:block!important;width:100%}',
+    '#Общая_таблица>tbody{display:block!important;width:100%!important}',
+    '#Общая_таблица>tbody>tr{display:block!important;width:100%!important}',
     '#Общая_таблица>tbody>tr>td{display:block!important;width:100%!important;' +
       'height:auto!important;border:0!important;padding:0!important;text-align:left!important}',
-    /* блок регистров — белая карточка */
-    '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 8px!important;' +
-      'padding:8px!important;box-sizing:border-box!important;background:#ffffff!important;' +
-      'border:1px solid #d3dae3!important;border-radius:12px!important}',
-    '#Таблица_регистров>table,#Таблица_регистров>table>tbody{display:block!important;width:100%!important}',
-    '#Таблица_регистров>table>tbody>tr{display:block!important;width:100%!important}',
-    '#Таблица_регистров>table>tbody>tr>td{display:flex!important;flex-wrap:wrap!important;' +
-      'align-items:center!important;gap:4px 8px!important;width:100%!important;' +
-      'max-width:100%!important;border:0!important;padding:2px 0!important;' +
-      'vertical-align:middle!important;text-align:left!important}',
-    '#Таблица_регистров table table{display:block!important;width:100%!important}',
-    '#Таблица_регистров table table tr{display:flex!important;flex-wrap:wrap!important;gap:4px 10px!important}',
+
+    /* ——— карточка регистров ——— */
+    '#Таблица_регистров{display:block!important;width:100%!important;margin:0 0 5px!important;' +
+      'padding:5px 6px!important;box-sizing:border-box!important;background:#ffffff!important;' +
+      'border:1px solid #d3dae3!important;border-radius:10px!important}',
+
+    /* таблица внутри становится flex-контейнером, строки «растворяются» */
+    '#Таблица_регистров>table{display:flex!important;flex-wrap:wrap!important;' +
+      'width:100%!important;border-collapse:collapse!important;border:0!important}',
+    '#Таблица_регистров>table>tbody{display:contents!important}',
+    '#Таблица_регистров>table>tbody>tr{display:contents!important}',
+    '#Таблица_регистров>table>tbody>tr>td{display:block!important;border:0!important;' +
+      'padding:0!important;text-align:left!important;box-sizing:border-box!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(1)>td:nth-child(4){display:none!important}',
+
+    /* 2. Регистры */
+    '#Таблица_регистров>table>tbody>tr:nth-child(1)>td:nth-child(1){order:1;' +
+      'width:100%!important;font-size:10.5px!important;font-weight:700!important;' +
+      'color:#43505d!important;padding:0 0 2px!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(1){order:2;' +
+      'width:100%!important;margin:0 0 5px!important}',
+
+    /* 3. Стек слева, Возвраты справа */
+    '#Таблица_регистров>table>tbody>tr:nth-child(1)>td:nth-child(2){order:3;' +
+      'width:47%!important;font-size:10px!important;font-weight:700!important;' +
+      'color:#43505d!important;padding:0 0 1px!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2){order:4;' +
+      'width:47%!important;margin:0 6% 5px 0!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(1)>td:nth-child(3){order:5;' +
+      'width:47%!important;font-size:10px!important;font-weight:700!important;' +
+      'color:#43505d!important;padding:0 0 1px!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3){order:6;' +
+      'width:47%!important;margin:0 0 5px!important}',
+
+    /* 4. Счётчик команд */
+    '#Таблица_регистров>table>tbody>tr:nth-child(3)>td:nth-child(1){order:7;' +
+      'width:100%!important;font-size:10.5px!important;padding:0 0 1px!important}',
+
+    /* 5. три кнопки состояния */
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(4){order:8;' +
+      'width:100%!important;margin:3px 0 0!important;display:flex!important;' +
+      'flex-wrap:wrap!important;gap:4px!important}',
+
+    /* вложенная таблица регистров 0–6 | 7–E */
+    '#Таблица_регистров table table{display:flex!important;flex-wrap:wrap!important;' +
+      'width:100%!important;border:0!important;border-collapse:collapse!important}',
+    '#Таблица_регистров table table tbody{display:contents!important}',
+    '#Таблица_регистров table table tr{display:contents!important}',
     '#Таблица_регистров table table td{display:flex!important;align-items:center!important;' +
-      'gap:4px!important;padding:1px 0!important;border:0!important;text-align:left!important}',
-    /* поля регистров — как в бумажном справочнике: белые, с рамкой */
-    '#Таблица_регистров input[type="text"]{width:88px!important;max-width:88px!important;' +
-      'height:24px!important;font-size:13px!important;padding:1px 5px!important;' +
-      'border-radius:5px!important;background:#ffffff!important;color:#0b6b3a!important;' +
-      'border:1px solid #bcc5d0!important;font-family:"Courier New",monospace!important;' +
-      'font-weight:700!important}',
+      'gap:3px!important;width:50%!important;padding:0 4px 1px 0!important;' +
+      'border:0!important;box-sizing:border-box!important;text-align:left!important;' +
+      'font-size:10px!important;line-height:1.1!important}',
+
+    /* поля: узкие, по высоте строки */
+    '#Таблица_регистров input[type="text"]{width:100%!important;max-width:72px!important;' +
+      'height:17px!important;font-size:10.5px!important;padding:0 3px!important;' +
+      'border-radius:4px!important;background:#fbfdfb!important;color:#0b6b3a!important;' +
+      'border:1px solid #c8d1da!important;font-family:"Courier New",monospace!important;' +
+      'font-weight:700!important;box-sizing:border-box!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(2) input,' +
+      '#Таблица_регистров>table>tbody>tr:nth-child(2)>td:nth-child(3) input{max-width:none!important}',
+    '#Таблица_регистров>table>tbody>tr:nth-child(3) input{width:52px!important;' +
+      'max-width:52px!important}',
+
     'th{color:#1f2933!important;background:#eef1f6!important;font-weight:700!important;' +
       'border-color:#d3dae3!important}',
-    '.бел_т{font-size:13px!important;color:#1f2933!important;font-weight:700!important}',
-    'td{text-align:left!important;font-size:12.5px!important;color:#2a3138!important}',
-    'span{font-size:12.5px!important;color:#2a3138!important}',
-    /* поле кода программы — белое, чёрный текст */
-    '#Код{display:block!important;width:auto!important;height:170px!important;' +
-      'margin:0 0 8px!important;padding:8px 10px!important;box-sizing:border-box!important;' +
-      'font-size:13px!important;line-height:1.5!important;background:#ffffff!important;' +
-      'color:#14181d!important;border:1px solid #bcc5d0!important;border-radius:10px!important;' +
-      'font-family:"Courier New",monospace!important}',
-    '#Код span{font-size:13px!important;color:#14181d!important}',
-    /* кнопки ядра — светлые, с рамкой */
-    'input[type="button"],button{font-size:12.5px!important;padding:6px 10px!important;' +
-      'border-radius:8px!important;margin:2px 4px 2px 0!important;' +
-      'background:#e8edf3!important;color:#14181d!important;border:1px solid #bcc5d0!important}',
-    'input[type="button"]:active,button:active{background:#d7dee7!important}',
+    '.бел_т{font-size:10.5px!important;color:#43505d!important;font-weight:700!important}',
+    'td{text-align:left!important;font-size:10.5px!important;color:#2a3138!important}',
+    'span{font-size:10.5px!important;color:#2a3138!important}',
+
+    /* ——— 6. поле кода программы ——— */
+    '#Код{display:block!important;width:auto!important;height:94px!important;' +
+      'margin:0 0 5px!important;padding:5px 7px!important;box-sizing:border-box!important;' +
+      'font-size:11px!important;line-height:1.45!important;background:#ffffff!important;' +
+      'color:#14181d!important;border:1px solid #bcc5d0!important;border-radius:8px!important;' +
+      'font-family:"Courier New",monospace!important;overflow:auto!important;' +
+      'white-space:pre-wrap!important}',
+    '#Код span{font-size:11px!important;color:#14181d!important}',
+
+    /* кнопки ядра — компактные, светлые */
+    'input[type="button"],button{font-size:10.5px!important;padding:3px 8px!important;' +
+      'border-radius:6px!important;margin:0 3px 0 0!important;line-height:1.35!important;' +
+      'background:#e6ecf3!important;color:#14181d!important;border:1px solid #bcc5d0!important}',
+    'input[type="button"]:active,button:active{background:#d3dbe5!important}',
     'input[type="text"]{background:#ffffff!important;color:#14181d!important;' +
       'border:1px solid #bcc5d0!important}',
-    'input[type="checkbox"],input[type="radio"]{margin:0 4px 0 0!important}',
-    'label{font-size:12.5px!important;color:#3d4854!important}'
+    'input[type="checkbox"],input[type="radio"]{margin:0 3px 0 0!important;' +
+      'width:13px!important;height:13px!important}',
+    'label{font-size:10.5px!important;color:#3d4854!important;margin:0 6px 0 0!important}'
   ].join('');
 
   var frame = document.getElementById('core');
@@ -729,7 +786,7 @@
     var fld = coreField();
     var fldName = !fld ? 'нет' : (isField(fld) ? 'textarea' : 'div#' + (fld.id || '?'));
 
-    diag.innerHTML = '<b>v15</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
+    diag.innerHTML = '<b>v16</b> · ' + srcName + ' · корпус: ' + (root ? 'найден' : 'нет') +
       ' · разрядов ' + cells.length + ' (горят ' + litCount + ')' +
       ' · кнопок ' + kn + ' · поле кода: ' + fldName +
       ' · нажатий ' + presses +
