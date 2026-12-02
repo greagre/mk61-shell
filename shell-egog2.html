@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>МК-61 · без строки десятичных</title>
+<style>
+  body{margin:0;padding:24px;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    background:#F4F6F5;color:#1B2A22}
+  .msg{max-width:560px;margin:0 auto;background:#fff;border:1px solid #C9D3CD;
+    border-radius:12px;padding:16px;font-size:14px;line-height:1.5}
+  .msg b{display:block;margin-bottom:6px}
+  .msg.warn{border-color:#E0B4A8;background:#FFF6F2;color:#8A3A22}
+  .msg code{font-family:"Courier New",monospace;background:#EEF2EF;padding:0 3px;border-radius:3px}
+</style>
+</head>
+<body>
+<div class="msg"><b>Загружаю оболочку МК-61…</b>
+  Версия без строки «десятичные» под редактором: числа кодов больше не появляются внизу панели.
+  Исправление ЕГГОГ (таблица символов и порядок в symOf) сохранено.</div>
+<script>
+(function () {
+  var box = document.querySelector('.msg');
+
+  /* Правка 1: таблица символов съехала на один индекс.
+     Было 11:'E', 12:'L', 13:'C', 14:' ' — в ядре 11:'L', 12:'С', 13:'Г', 14:'Е'. */
+  var FROM_MARKS = "11:'E', 12:'L', 13:'C', 14:' '";
+  var TO_MARKS   = "11:'L', 12:'С', 13:'Г', 14:'Е'";
+
+  /* Правка 2: в symOf атрибут alt перебивал таблицу ядра. */
+  var FROM_SYM   = "ch: alt || MARKS[c.idx] || '·'";
+  var TO_SYM     = "ch: (MARKS[c.idx] && MARKS[c.idx] !== ' ') ? MARKS[c.idx] : (alt || '·')";
+
+  /* Правка 3: строка «десятичные: …» под редактором больше не показывается.
+     renderNumLine() всегда скрывает #numLine и очищает текст. */
+  var FROM_NUM =
+    "    var el = $('numLine');\n" +
+    "    var num = $('optNum');\n" +
+    "    if (!el) return;\n" +
+    "    if (!num || !num.checked){ el.style.display = 'none'; el.textContent = ''; return; }";
+  var TO_NUM =
+    "    var el = $('numLine');\n" +
+    "    if (!el) return;\n" +
+    "    el.style.display = 'none'; el.textContent = '';\n" +
+    "    return;";
+
+  function swap(text, from, to) {
+    var parts = text.split(from);
+    return { text: parts.join(to), n: parts.length - 1 };
+  }
+
+  fetch('./shell.html?v=4', { cache: 'no-store' })
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+    .then(function (html) {
+      if (html.length < 5000) throw new Error('файл пустой');
+
+      var a = swap(html, FROM_MARKS, TO_MARKS);
+      var b = swap(a.text, FROM_SYM, TO_SYM);
+      var c = swap(b.text, FROM_NUM, TO_NUM);
+      html = c.text;
+
+      if (a.n !== 1 || b.n !== 1 || c.n !== 1) {
+        box.className = 'msg warn';
+        box.innerHTML = '<b>Правка не применилась — ничего не изменено</b>' +
+          'Таблица символов встретилась ' + a.n + ' раз, строка с alt — ' + b.n +
+          ' раз, блок десятичных — ' + c.n + ' раз. Ожидалось ровно по одному. ' +
+          'Оболочка осталась прежней, ошибка не устранена.';
+        return;
+      }
+
+      var inject = '<script src="./core-panel-v2.js?v=2"><\/script>';
+      if (html.indexOf('</body>') >= 0) html = html.replace('</body>', inject + '</body>');
+      else html += inject;
+
+      document.open();
+      document.write(html);
+      document.close();
+    })
+    .catch(function (e) {
+      box.className = 'msg warn';
+      box.innerHTML = '<b>Не удалось загрузить shell.html</b>' + e.message +
+        '<br><br>Проверьте адрес: https://greagre.github.io/mk61-shell/shell-egog2.html';
+    });
+})();
+</script>
+</body>
+</html>
