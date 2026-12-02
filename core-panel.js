@@ -1,0 +1,409 @@
+/* core-panel.js — надстройка над shell.html: панель вкладки «Ядро»
+   Работает поверх настоящего ядра: всё чтение/ввод идёт через его функции. */
+(function () {
+  'use strict';
+  if (document.getElementById('kpWrap')) return;
+
+  var CSS = [
+    '#kpWrap{margin:0 0 8px}',
+    '.kp-card{background:var(--panel);border:1px solid var(--frame);border-radius:12px;padding:8px;margin-bottom:8px}',
+    '.kp-lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:0 0 5px}',
+    '.kp-lbl+.kp-lbl{margin-top:7px}',
+    '.kp-body{display:grid;grid-template-columns:1fr 196px;gap:10px;align-items:stretch}',
+    '.kp-left{display:flex;flex-direction:column;min-width:0}',
+    '.kp-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}',
+    '.kp-row{display:flex;align-items:center;gap:5px;min-width:0}',
+    '.kp-row>b{width:15px;flex:none;text-align:right;font:600 10px/1 "Courier New",monospace;color:var(--muted)}',
+    '.kp-val{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-align:right;' +
+      'font:700 12px/1.25 "Courier New",monospace;color:var(--lcd-ink);background:var(--bg);' +
+      'border:1px solid var(--frame);border-radius:5px;padding:2px 5px;letter-spacing:.3px}',
+    '.kp-right{display:flex;flex-direction:column;min-width:0;border-left:1px dashed var(--frame);padding-left:8px}',
+    '.kp-foot{margin-top:auto;display:flex;gap:4px;align-items:center;padding-top:6px}',
+    '.kp-btn{flex:1 1 0;min-width:0;height:34px;padding:0 3px;border:1px solid var(--frame);' +
+      'border-radius:7px;background:var(--panel);color:var(--text);' +
+      'font:500 9.5px/1.1 system-ui,sans-serif;cursor:pointer;white-space:normal;' +
+      'text-align:center;font-family:inherit}',
+    '.kp-btn:active{transform:translateY(1px)}',
+    '.kp-sk{flex:none;display:flex;align-items:center;gap:3px;' +
+      'font:600 10px/1 "Courier New",monospace;color:var(--muted)}',
+    '.kp-sk span{color:var(--lcd-ink);font-weight:700;background:var(--bg);' +
+      'border:1px solid var(--frame);border-radius:5px;padding:2px 4px}',
+    '.kp-code{width:100%;min-height:165px;max-height:320px;overflow:auto;white-space:pre-wrap;' +
+      'word-break:break-word;background:var(--bg);color:var(--text);border:1px solid var(--frame);' +
+      'border-radius:9px;padding:7px 8px;font-family:"Courier New",monospace;font-size:13px;' +
+      'line-height:1.5;outline:none;box-sizing:border-box}',
+    '.kp-code:focus{border-color:var(--accent)}',
+    '.kp-code:empty:before{content:"Код программы: 02 04 0E 06 12 50";color:var(--muted)}',
+    '.kp-code .подсв_ном{color:var(--muted)}',
+    '.kp-code .подсв_адр{color:#3B6BE0}',
+    '.kp-code .подсв_0{color:var(--text);opacity:.75}',
+    '.kp-code .подсв_1{color:#1F6B45}',
+    '.kp-code .подсв_2{color:#0E7C86}',
+    '.kp-code .подсв_3{color:#B8342A}',
+    '.kp-code .подсв_4{color:#7A4FD0}',
+    '.kp-code .подсв_5{color:#B26A00}',
+    '.kp-opts{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px}',
+    '.kp-opts label{display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}',
+    '.kp-opts input{width:15px;height:15px;accent-color:var(--accent);margin:0}',
+    '.kp-btns{display:flex;gap:6px;margin-top:8px}',
+    '.kp-btns .kp-btn{height:32px;font-size:11.5px;flex:1 1 auto;white-space:nowrap}',
+    '.kp-status{font-size:11.5px;color:var(--muted);margin-top:6px;min-height:15px}',
+    '.kp-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;' +
+      'justify-content:center;padding:16px;z-index:200}',
+    '.kp-dlg{background:var(--panel);border:1px solid var(--frame);border-radius:14px;' +
+      'padding:14px;width:100%;max-width:420px}',
+    '.kp-dlg h3{margin:0 0 8px;font-size:14px}',
+    '.kp-msg{font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:8px}',
+    '.kp-dlg textarea{width:100%;height:110px;border:1px solid var(--frame);border-radius:8px;' +
+      'background:var(--bg);color:var(--text);padding:7px;box-sizing:border-box;resize:vertical;' +
+      'font-family:"Courier New",monospace;font-size:11px}'
+  ].join('');
+
+  var st = document.createElement('style');
+  st.id = 'kpStyle';
+  st.textContent = CSS;
+  document.head.appendChild(st);
+
+  var TPL = '' +
+    '<div class="kp-card">' +
+      '<div class="kp-lbl">Регистры</div>' +
+      '<div class="kp-body">' +
+        '<div class="kp-left">' +
+          '<div class="kp-cols"><div id="kpRA"></div><div id="kpRB"></div></div>' +
+          '<div class="kp-foot">' +
+            '<button type="button" class="kp-btn" id="kpSnap">Снимок состояния</button>' +
+            '<button type="button" class="kp-btn" id="kpLoad">Загрузить снимок</button>' +
+            '<button type="button" class="kp-btn" id="kpPause">Пауза</button>' +
+            '<div class="kp-sk">СК <span id="kpCK">—</span></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="kp-right">' +
+          '<div class="kp-lbl">Стек</div><div id="kpStack"></div>' +
+          '<div class="kp-lbl">Возвраты</div><div id="kpRets"></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="kp-card">' +
+      '<div class="kp-lbl">Код программы</div>' +
+      '<div class="kp-code" id="kpCode" contenteditable="true" spellcheck="false"></div>' +
+      '<div class="kp-opts">' +
+        '<label><input type="checkbox" id="kpPlain"> Простой код</label>' +
+        '<label><input type="checkbox" id="kpHl"> Подсветка</label>' +
+        '<label><input type="checkbox" id="kpNum"> Числовые значения</label>' +
+      '</div>' +
+      '<div class="kp-btns">' +
+        '<button type="button" class="kp-btn" id="kpRead">Прочитать из памяти</button>' +
+        '<button type="button" class="kp-btn" id="kpWrite">Ввести в память</button>' +
+        '<button type="button" class="kp-btn" id="kpToLib">В мои программы</button>' +
+      '</div>' +
+      '<div class="kp-status" id="kpStatus"></div>' +
+    '</div>';
+
+  function $(id) { return document.getElementById(id); }
+  function st2(msg) { var e = $('kpStatus'); if (e) e.textContent = msg || ''; }
+
+  var W = null, D = null, flagsInited = false, built = false;
+
+  function core() {
+    var f = document.getElementById('core');
+    if (!f) return false;
+    try { W = f.contentWindow; D = f.contentDocument; } catch (e) { return false; }
+    return !!(W && D);
+  }
+
+  function ready() {
+    if (!core()) return false;
+    try {
+      return !!D.getElementById('Код') && typeof W.Прочитать_код === 'function';
+    } catch (e) { return false; }
+  }
+
+  function inputs(td) {
+    if (!td) return [];
+    return [].slice.call(td.querySelectorAll('input[type="text"], input:not([type])'));
+  }
+
+  function coreState() {
+    if (!D) return null;
+    var box = D.getElementById('Таблица_регистров');
+    if (!box) return null;
+    var tb = box.querySelector('table');
+    if (!tb || !tb.tBodies || !tb.tBodies[0]) return null;
+    var rows = tb.tBodies[0].rows;
+    var r1 = rows[1], r2 = rows[2];
+    if (!r1 || !r1.cells || r1.cells.length < 3) return null;
+    return {
+      regs: inputs(r1.cells[0]),
+      stack: inputs(r1.cells[1]),
+      rets: inputs(r1.cells[2]),
+      cnt: (r2 && r2.cells) ? inputs(r2.cells[0]) : []
+    };
+  }
+
+  function rowsHtml(group, labels) {
+    var h = '';
+    for (var i = 0; i < labels.length; i++) {
+      h += '<div class="kp-row"><b>' + labels[i] + '</b>' +
+        '<span class="kp-val" data-g="' + group + '" data-i="' + i + '">—</span></div>';
+    }
+    return h;
+  }
+
+  function setVals(group, arr) {
+    var list = document.querySelectorAll('#kpWrap [data-g="' + group + '"]');
+    for (var i = 0; i < list.length; i++) {
+      var idx = +list[i].getAttribute('data-i');
+      var v = arr && arr[idx] ? String(arr[idx].value || '') : '';
+      if (v === '') v = '—';
+      if (list[i].textContent !== v) list[i].textContent = v;
+    }
+  }
+
+  function renderRegs() {
+    if (!ready()) return;
+    var s = coreState();
+    if (!s) return;
+    setVals('reg', s.regs);
+    setVals('stk', s.stack);
+    setVals('ret', s.rets);
+    var ck = s.cnt[0];
+    var el = $('kpCK');
+    if (el) {
+      var t = ck && ck.value ? String(ck.value) : '—';
+      if (el.textContent !== t) el.textContent = t;
+    }
+  }
+
+  /* ---- галочки: пробрасываем в ядро ---- */
+  function setFlag(id, val) {
+    if (!D) return;
+    var c = D.getElementById(id);
+    if (c && !!c.checked !== !!val) c.checked = !!val;
+  }
+
+  function pushFlags() {
+    if (!ready()) return;
+    setFlag('Простой_код', $('kpPlain').checked);
+    setFlag('Подсветка', $('kpHl').checked);
+    setFlag('Числовые_значения', $('kpNum').checked);
+  }
+
+  function pullFlags() {
+    if (!ready()) return;
+    var map = [['Простой_код', 'kpPlain'], ['Подсветка', 'kpHl'], ['Числовые_значения', 'kpNum']];
+    for (var i = 0; i < map.length; i++) {
+      var c = D.getElementById(map[i][0]);
+      if (c) $(map[i][1]).checked = !!c.checked;
+    }
+    flagsInited = true;
+  }
+
+  /* ---- код ---- */
+  function codeEl() { return D ? D.getElementById('Код') : null; }
+
+  function codeText() {
+    var b = $('kpCode');
+    return b ? (b.innerText || b.textContent || '').replace(/\u00a0/g, ' ') : '';
+  }
+
+  function doRead() {
+    if (!ready()) { st2('Ядро ещё не готово'); return; }
+    pushFlags();
+    try { W.Прочитать_код(); } catch (e) { st2('Чтение не удалось: ' + e.message); return; }
+    var src = codeEl();
+    var box = $('kpCode');
+    if (box && src) box.innerHTML = src.innerHTML || '';
+    st2('Прочитано из памяти ядра');
+    renderRegs();
+  }
+
+  function doWrite() {
+    if (!ready()) { st2('Ядро ещё не готово'); return; }
+    var txt = codeText().trim();
+    if (!txt) { st2('Поле пустое — нечего вводить'); return; }
+    var src = codeEl();
+    if (!src) { st2('Поле кода в ядре не найдено'); return; }
+    src.textContent = txt;
+    try { W.Ввести_код(); } catch (e) { st2('Ввод не удался: ' + e.message); return; }
+    st2('Введено в память ядра');
+    setTimeout(doRead, 350);
+  }
+
+  function doToLib() {
+    var txt = codeText().trim();
+    if (!txt) { st2('Поле пустое — нечего сохранять'); return; }
+    var pc = $('progCalc');
+    var btn = $('btnToLib');
+    if (pc) pc.value = txt;
+    if (btn) { btn.click(); st2('Открылся диалог сохранения'); }
+    else st2('Кнопка сохранения недоступна');
+  }
+
+  /* ---- снимок состояния ---- */
+  function expand(str) {
+    var ABC = 'АБВГҐДЕЄЁЖЗИІЇЙКЛМНОПРСТУЎФХЦЧШЩЪЫЬЭЮЯ';
+    var out = '', i = 0;
+    while (i < str.length) {
+      var num = '', zeros = 0;
+      while (i < str.length && ABC.indexOf(str[i]) !== -1) { num += str[i]; i++; }
+      if (num.length) {
+        for (var k = 0; k < num.length; k++) zeros += ABC.indexOf(num[k]) * Math.pow(ABC.length, k);
+        for (var z = 0; z < zeros; z++) out += '0';
+      } else { out += str[i]; i++; }
+    }
+    return out;
+  }
+
+  function dialog(title, msg, value, okLabel, cb) {
+    var ov = document.createElement('div');
+    ov.className = 'kp-ov';
+    ov.innerHTML =
+      '<div class="kp-dlg"><h3></h3><div class="kp-msg"></div>' +
+      '<textarea spellcheck="false"></textarea>' +
+      '<div class="kp-btns">' +
+        '<button type="button" class="kp-btn" data-a="no">Закрыть</button>' +
+        '<button type="button" class="kp-btn" data-a="yes"></button>' +
+      '</div></div>';
+    ov.querySelector('h3').textContent = title;
+    ov.querySelector('.kp-msg').textContent = msg || '';
+    var ta = ov.querySelector('textarea');
+    ta.value = value || '';
+    var yes = ov.querySelector('[data-a="yes"]');
+    yes.textContent = okLabel || 'Готово';
+    document.body.appendChild(ov);
+    yes.addEventListener('click', function () {
+      var v = ta.value;
+      document.body.removeChild(ov);
+      cb(v);
+    });
+    ov.querySelector('[data-a="no"]').addEventListener('click', function () {
+      document.body.removeChild(ov);
+      cb(null);
+    });
+    setTimeout(function () { try { ta.focus(); } catch (e) {} }, 60);
+  }
+
+  function doSnap() {
+    if (!ready()) { st2('Ядро ещё не готово'); return; }
+    var out = '';
+    var oldOpen = W.open;
+    W.open = function () {
+      var o = { document: { body: {} } };
+      Object.defineProperty(o.document.body, 'innerHTML', {
+        configurable: true,
+        set: function (v) {
+          var m = /<textarea[^>]*>([\s\S]*?)<\/textarea>/i.exec(String(v));
+          if (m) out = m[1];
+        }
+      });
+      return o;
+    };
+    try { W.Прочитать_состояние(); } catch (e) { st2('Снимок не удался: ' + e.message); }
+    W.open = oldOpen;
+    if (!out) { st2('Ядро не отдало состояние — калькулятор выключен?'); return; }
+    dialog('Снимок состояния', 'Скопируйте строку и сохраните её.', out, 'Скопировать', function () {});
+    st2('Снимок снят, знаков: ' + out.length);
+  }
+
+  function doLoad() {
+    if (!ready()) { st2('Ядро ещё не готово'); return; }
+    dialog('Загрузить снимок', 'Вставьте строку состояния из снимка.', '', 'Загрузить', function (v) {
+      if (v === null) return;
+      v = v.trim();
+      if (!v) { st2('Пустая строка — ничего не загружено'); return; }
+      var full = expand(v);
+      if (full.length !== 999) {
+        st2('Строка повреждена: развернулось ' + full.length + ' знаков вместо 999');
+        return;
+      }
+      var oldPrompt = W.prompt;
+      W.prompt = function () { return v; };
+      try { W.Ввести_состояние(); } catch (e) { st2('Загрузка не удалась: ' + e.message); }
+      W.prompt = oldPrompt;
+      st2('Снимок загружен');
+      setTimeout(doRead, 400);
+    });
+  }
+
+  function doPause() {
+    if (!ready()) { st2('Ядро ещё не готово'); return; }
+    try { W.Приостановить(); } catch (e) { st2('Пауза не сработала: ' + e.message); return; }
+    var pb = D.getElementById('Пауза');
+    var v = pb ? String(pb.value || '') : '';
+    $('kpPause').textContent = (v === 'Пуск') ? 'Продолжить' : 'Пауза';
+    st2(v === 'Пуск' ? 'Выполнение на паузе' : 'Выполнение идёт');
+  }
+
+  /* ---- построение ---- */
+  function build() {
+    if (built) return true;
+    var tab = document.getElementById('tab-core');
+    if (!tab) return false;
+    var lcd = tab.querySelector('.lcd');
+    if (!lcd) return false;
+
+    var card = tab.querySelector('.card');
+    if (card) card.style.display = 'none';
+    var pw = document.getElementById('progWrap');
+    if (pw) pw.style.display = 'none';
+    var olds = ['btnRead', 'btnWrite', 'btnToLib'];
+    for (var i = 0; i < olds.length; i++) {
+      var b = $(olds[i]);
+      if (b && b.parentNode && /btnrow/.test(b.parentNode.className)) b.parentNode.style.display = 'none';
+    }
+
+    var wrap = document.createElement('div');
+    wrap.id = 'kpWrap';
+    wrap.innerHTML = TPL;
+    lcd.parentNode.insertBefore(wrap, lcd.nextSibling);
+
+    $('kpRA').innerHTML = rowsHtml('reg', ['0', '1', '2', '3', '4', '5', '6']);
+    $('kpRB').innerHTML = rowsHtml('reg', ['7', '8', '9', 'A', 'B', 'C', 'D', 'E']);
+    $('kpRets').innerHTML = rowsHtml('ret', ['В4', 'В3', 'В2', 'В1', 'В0']);
+    $('kpStack').innerHTML = rowsHtml('stk', ['T', 'Z', 'Y', 'X', 'X1']);
+
+    var shift = { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0,
+      '7': 7, '8': 7, '9': 7, 'A': 7, 'B': 7, 'C': 7, 'D': 7, 'E': 7 };
+    var rb = document.querySelectorAll('#kpRB [data-g="reg"]');
+    for (var j = 0; j < rb.length; j++) rb[j].setAttribute('data-i', String(j + 7));
+
+    $('kpRead').addEventListener('click', doRead);
+    $('kpWrite').addEventListener('click', doWrite);
+    $('kpToLib').addEventListener('click', doToLib);
+    $('kpSnap').addEventListener('click', doSnap);
+    $('kpLoad').addEventListener('click', doLoad);
+    $('kpPause').addEventListener('click', doPause);
+
+    var flags = ['kpPlain', 'kpHl', 'kpNum'];
+    for (var f = 0; f < flags.length; f++) {
+      $(flags[f]).addEventListener('change', function () {
+        pushFlags();
+        if (document.getElementById('kpCode').textContent.trim()) doRead();
+        else st2('Галочки переданы в ядро');
+      });
+    }
+
+    built = true;
+    return true;
+  }
+
+  function tick() {
+    if (!built) { if (!build()) return; }
+    if (!ready()) { st2('Ядро загружается…'); return; }
+    if (!flagsInited) pullFlags();
+    renderRegs();
+    var pb = D.getElementById('Пауза');
+    if (pb) {
+      var want = (String(pb.value || '') === 'Пуск') ? 'Продолжить' : 'Пауза';
+      var btn = $('kpPause');
+      if (btn && btn.textContent !== want) btn.textContent = want;
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { build(); });
+  } else {
+    build();
+  }
+  setInterval(tick, 300);
+})();
