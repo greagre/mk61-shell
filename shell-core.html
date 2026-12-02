@@ -18,14 +18,14 @@
 <script>
 (function () {
   var box = document.querySelector('.msg');
-  fetch('./shell.html?v=1', { cache: 'no-store' })
+  fetch('./shell.html?v=2', { cache: 'no-store' })
     .then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.text();
     })
     .then(function (html) {
       if (html.length < 5000) throw new Error('файл пустой');
-      var inject = '<script src="./core-panel.js?v=1"><\/script>';
+      var inject = '<script src="./core-panel-v2.js?v=2"><\/script>';
       if (html.indexOf('</body>') >= 0) html = html.replace('</body>', inject + '</body>');
       else html += inject;
       document.open();
