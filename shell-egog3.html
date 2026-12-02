@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>МК-61 · оболочка v3</title>
+<style>
+  html,body{margin:0;padding:0;background:#F4F6F5;color:#1B2A22;
+    font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    -webkit-text-size-adjust:100%}
+  #boot{max-width:640px;margin:40px auto;padding:14px 16px;border:1px solid #C9D3CD;
+    border-radius:12px;background:#fff;font-size:14px;line-height:1.55}
+  #boot b{color:#B8342A}
+  #boot .ok{color:#1F6B45;font-weight:700}
+  #boot ul{margin:6px 0 0 18px;padding:0}
+  #boot li{margin:2px 0}
+</style>
+</head>
+<body>
+<div id="boot">Загружаю оболочку…</div>
+<script>
+(function(){
+'use strict';
+
+var SRC = './shell.html?v=6';
+var boot = document.getElementById('boot');
+
+function fail(msg){
+  boot.innerHTML = '<b>Правка не применилась — ничего не изменено.</b><br>' + msg +
+    '<br><br>Открой обычную оболочку: shell.html';
+}
+
+var PATCHES = [
+  {
+    name: 'таблица символов',
+    from: `var MARKS = {10:'−', 11:'E', 12:'L', 13:'C', 14:' '};`,
+    to:   `var MARKS = {10:'−', 11:'L', 12:'С', 13:'Г', 14:'Е'};`
+  },
+  {
+    name: 'приоритет символа ядра',
+    from: `return {ch: alt || MARKS[c.idx] || '·', lit:true};`,
+    to:   `return {ch: MARKS[c.idx] || alt || '·', lit:true};`
+  },
+  {
+    name: 'убрать кнопку питания из нижнего ряда',
+    from: `<button class="btn" id="btnPwr" type="button">ВКЛ</button>`,
+    to:   ``
+  },
+  {
+    name: 'кнопка питания на корпус',
+    from: `<div class="brand">Электроника МК 61</div>`,
+    to:   `<div class="brand">Электроника МК 61</div><button class="btn btn--pwr" id="btnPwr" type="button">ВКЛ</button>`
+  },
+  {
+    name: 'стили кнопки питания и подсветки F/K',
+    from: `  #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;`,
+    to:   `  /* --- правки v3 --- */
+  .btn--pwr{height:27px;font-size:11px;padding:0 9px;border-radius:8px}
+  .btn--pwr.btn--off{background:var(--kCx-bg);border-color:var(--kCx-bg);color:var(--kCx-tx)}
+  body[data-fk="f"] #keys .k[data-fk="f"]{box-shadow:inset 0 0 0 2px #E0B33C}
+  body[data-fk="f"] #keys .k[data-fk="f"] .s{font-size:17px;font-weight:800;color:#8A6A00}
+  body[data-fk="k"] #keys .k[data-fk="k"]{box-shadow:inset 0 0 0 2px #5B9BC4}
+  body[data-fk="k"] #keys .k[data-fk="k"] .s{font-size:17px;font-weight:800;color:#0B4F70}
+  body[data-fk="f"] #keys .k:not([data-fk="f"]){opacity:.6}
+  body[data-fk="k"] #keys .k:not([data-fk="k"]){opacity:.6}
+  #core{position:fixed;left:-20000px;top:0;width:700px;height:640px;border:0;`
+  },
+  {
+    name: 'функции питания и режима F/K',
+    from: `  function buildKeys(){`,
+    to:   `  function toggleFk(mode){
+    var cur = document.body.getAttribute('data-fk') || '';
+    document.body.setAttribute('data-fk', cur === mode ? '' : mode);
+  }
+
+  function syncPwr(){
+    var b = $('btnPwr');
+    if (!b) return;
+    var on = true;
+    try { on = coreEval('typeof Исполнение !== "undefined" && Исполнение !== false'); } catch(e){}
+    b.textContent = on ? 'ВЫКЛ' : 'ВКЛ';
+    b.classList.toggle('btn--off', !on);
+  }
+
+  function buildKeys(){`
+  },
+  {
+    name: 'пометки F/K на клавишах',
+    from: `      b.addEventListener('click', function(){
+        press(k.x, k.y, k.t + (k.s ? '/' + k.s : ''));
+      });`,
+    to:   `      if (k.s) b.setAttribute('data-fk', /^L[0-3]$/.test(k.s) ? 'k' : 'f');
+      b.addEventListener('click', function(){
+        press(k.x, k.y, k.t + (k.s ? '/' + k.s : ''));
+        if (k.x === 11 && k.y === 9) toggleFk('f');
+        else if (k.x === 10 && k.y === 9) toggleFk('k');
+      });`
+  },
+  {
+    name: 'обновление подписи кнопки питания',
+    from: `      ' · горят ' + lit + ' · нажатий ' + presses);`,
+    to:   `      ' · горят ' + lit + ' · нажатий ' + presses);
+    syncPwr();`
+  }
+];
+
+fetch(SRC, {cache:'no-store'})
+  .then(function(r){
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.text();
+  })
+  .then(function(src){
+    var out = src, i, k;
+    for (i = 0; i < PATCHES.length; i++){
+      var p = PATCHES[i];
+      var at = out.indexOf(p.from);
+      if (at < 0){
+        fail('Шаг «' + p.name + '»: нужная строка в shell.html не найдена.');
+        return;
+      }
+      if (out.indexOf(p.from, at + 1) >= 0){
+        fail('Шаг «' + p.name + '»: строка встречается больше одного раза, не трогаю.');
+        return;
+      }
+      out = out.slice(0, at) + p.to + out.slice(at + p.from.length);
+    }
+    document.open();
+    document.write(out);
+    document.close();
+  })
+  .catch(function(e){
+    fail('Не удалось загрузить shell.html (' + (e && e.message ? e.message : 'сеть') + ').');
+  });
+
+})();
+</script>
+</body>
+</html>
