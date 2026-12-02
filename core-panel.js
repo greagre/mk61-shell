@@ -1,33 +1,51 @@
 /* core-panel.js — надстройка над shell.html: панель вкладки «Ядро»
-   Работает поверх настоящего ядра: всё чтение/ввод идёт через его функции. */
+   Три вертикальных ряда: регистры 0–6, регистры 7–E, третий — стек, возвраты, СК.
+   Поля одинаковой ширины (не меньше 9 знаков), кнопки внизу слева на линии В0. */
 (function () {
   'use strict';
   if (document.getElementById('kpWrap')) return;
 
   var CSS = [
     '#kpWrap{margin:0 0 8px}',
-    '.kp-card{background:var(--panel);border:1px solid var(--frame);border-radius:12px;padding:8px;margin-bottom:8px}',
-    '.kp-lbl{font-size:10.5px;letter-spacing:.8px;color:var(--muted);text-transform:uppercase;margin:0 0 5px}',
-    '.kp-lbl+.kp-lbl{margin-top:7px}',
-    '.kp-body{display:grid;grid-template-columns:1fr 196px;gap:10px;align-items:stretch}',
-    '.kp-left{display:flex;flex-direction:column;min-width:0}',
-    '.kp-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}',
-    '.kp-row{display:flex;align-items:center;gap:5px;min-width:0}',
-    '.kp-row>b{width:15px;flex:none;text-align:right;font:600 10px/1 "Courier New",monospace;color:var(--muted)}',
-    '.kp-val{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-align:right;' +
-      'font:700 12px/1.25 "Courier New",monospace;color:var(--lcd-ink);background:var(--bg);' +
-      'border:1px solid var(--frame);border-radius:5px;padding:2px 5px;letter-spacing:.3px}',
-    '.kp-right{display:flex;flex-direction:column;min-width:0;border-left:1px dashed var(--frame);padding-left:8px}',
-    '.kp-foot{margin-top:auto;display:flex;gap:4px;align-items:center;padding-top:6px}',
-    '.kp-btn{flex:1 1 0;min-width:0;height:34px;padding:0 3px;border:1px solid var(--frame);' +
-      'border-radius:7px;background:var(--panel);color:var(--text);' +
-      'font:500 9.5px/1.1 system-ui,sans-serif;cursor:pointer;white-space:normal;' +
-      'text-align:center;font-family:inherit}',
+    '.kp-card{background:var(--panel);border:1px solid var(--frame);border-radius:12px;padding:7px;margin-bottom:8px}',
+    '.kp-lbl{font-size:10px;letter-spacing:.7px;color:var(--muted);text-transform:uppercase;margin:0 0 5px}',
+    '.kp-mini{font-size:8.5px;letter-spacing:.5px;color:var(--muted);text-transform:uppercase;margin:3px 0 3px}',
+
+    /* три ряда */
+    '.kp-body{display:grid;grid-template-columns:1fr 1fr 96px;gap:7px;align-items:stretch}',
+    '.kp-left{grid-column:1/3;display:flex;flex-direction:column;min-width:0}',
+    '.kp-cols{display:grid;grid-template-columns:1fr 1fr;gap:3px 7px;min-width:0}',
+
+    /* строка регистра */
+    '.kp-row{display:flex;align-items:center;gap:4px;min-width:0;height:20px}',
+    '.kp-row>b{width:15px;flex:none;text-align:right;' +
+      'font:600 9.5px/1 "Courier New",monospace;color:var(--muted)}',
+    '.kp-val{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:clip;' +
+      'text-align:right;font:700 11px/1.2 "Courier New",monospace;color:var(--lcd-ink);' +
+      'background:var(--bg);border:1px solid var(--frame);border-radius:5px;' +
+      'padding:2px 4px;letter-spacing:0}',
+
+    /* третий ряд */
+    '.kp-right{grid-column:3;display:flex;flex-direction:column;min-width:0;' +
+      'border-left:1px dashed var(--frame);padding-left:6px}',
+    '.kp-right .kp-row>b{width:17px;font-size:9px}',
+
+    /* кнопки внизу слева, ровно на линии В0 */
+    '.kp-foot{margin-top:auto;display:grid;grid-template-columns:repeat(3,1fr);' +
+      'gap:4px;padding-top:7px}',
+    '.kp-btn{min-height:34px;height:auto;padding:3px 2px;border:1px solid var(--frame);' +
+      'border-radius:7px;background:var(--panel);color:var(--text);cursor:pointer;' +
+      'font:500 9.5px/1.15 system-ui,sans-serif;text-align:center;' +
+      'white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:none}',
     '.kp-btn:active{transform:translateY(1px)}',
-    '.kp-sk{flex:none;display:flex;align-items:center;gap:3px;' +
-      'font:600 10px/1 "Courier New",monospace;color:var(--muted)}',
-    '.kp-sk span{color:var(--lcd-ink);font-weight:700;background:var(--bg);' +
-      'border:1px solid var(--frame);border-radius:5px;padding:2px 4px}',
+
+    /* счётчик прижат к низу третьего ряда */
+    '.kp-sk{margin-top:auto;display:flex;align-items:center;gap:3px;padding-top:7px;' +
+      'font:600 9.5px/1 "Courier New",monospace;color:var(--muted)}',
+    '.kp-sk span{flex:1 1 auto;text-align:right;color:var(--lcd-ink);font-weight:700;' +
+      'background:var(--bg);border:1px solid var(--frame);border-radius:5px;padding:2px 4px}',
+
+    /* редактор */
     '.kp-code{width:100%;min-height:165px;max-height:320px;overflow:auto;white-space:pre-wrap;' +
       'word-break:break-word;background:var(--bg);color:var(--text);border:1px solid var(--frame);' +
       'border-radius:9px;padding:7px 8px;font-family:"Courier New",monospace;font-size:13px;' +
@@ -46,8 +64,11 @@
     '.kp-opts label{display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer}',
     '.kp-opts input{width:15px;height:15px;accent-color:var(--accent);margin:0}',
     '.kp-btns{display:flex;gap:6px;margin-top:8px}',
-    '.kp-btns .kp-btn{height:32px;font-size:11.5px;flex:1 1 auto;white-space:nowrap}',
+    '.kp-btns .kp-btn{height:auto;min-height:32px;font-size:11.5px;flex:1 1 auto;' +
+      'white-space:nowrap;padding:5px 4px}',
     '.kp-status{font-size:11.5px;color:var(--muted);margin-top:6px;min-height:15px}',
+
+    /* диалоги */
     '.kp-ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;' +
       'justify-content:center;padding:16px;z-index:200}',
     '.kp-dlg{background:var(--panel);border:1px solid var(--frame);border-radius:14px;' +
@@ -56,7 +77,14 @@
     '.kp-msg{font-size:12px;color:var(--muted);line-height:1.4;margin-bottom:8px}',
     '.kp-dlg textarea{width:100%;height:110px;border:1px solid var(--frame);border-radius:8px;' +
       'background:var(--bg);color:var(--text);padding:7px;box-sizing:border-box;resize:vertical;' +
-      'font-family:"Courier New",monospace;font-size:11px}'
+      'font-family:"Courier New",monospace;font-size:11px}',
+
+    /* мелкие экраны — поля чуть меньше, но не меньше 9 знаков */
+    '@media (max-width:370px){' +
+      '.kp-val{font-size:10px}' +
+      '.kp-btn{font-size:9px}' +
+      '.kp-body{gap:5px;grid-template-columns:1fr 1fr 88px}' +
+      '}'
   ].join('');
 
   var st = document.createElement('style');
@@ -74,12 +102,12 @@
             '<button type="button" class="kp-btn" id="kpSnap">Снимок состояния</button>' +
             '<button type="button" class="kp-btn" id="kpLoad">Загрузить снимок</button>' +
             '<button type="button" class="kp-btn" id="kpPause">Пауза</button>' +
-            '<div class="kp-sk">СК <span id="kpCK">—</span></div>' +
           '</div>' +
         '</div>' +
         '<div class="kp-right">' +
-          '<div class="kp-lbl">Стек</div><div id="kpStack"></div>' +
-          '<div class="kp-lbl">Возвраты</div><div id="kpRets"></div>' +
+          '<div class="kp-mini">Стек</div><div id="kpStack"></div>' +
+          '<div class="kp-mini">Возвраты</div><div id="kpRets"></div>' +
+          '<div class="kp-sk">СК <span id="kpCK">—</span></div>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -140,11 +168,11 @@
     };
   }
 
-  function rowsHtml(group, labels) {
-    var h = '';
+  function rowsHtml(group, labels, startIdx) {
+    var h = '', base = startIdx || 0;
     for (var i = 0; i < labels.length; i++) {
       h += '<div class="kp-row"><b>' + labels[i] + '</b>' +
-        '<span class="kp-val" data-g="' + group + '" data-i="' + i + '">—</span></div>';
+        '<span class="kp-val" data-g="' + group + '" data-i="' + (base + i) + '">—</span></div>';
     }
     return h;
   }
@@ -357,15 +385,10 @@
     wrap.innerHTML = TPL;
     lcd.parentNode.insertBefore(wrap, lcd.nextSibling);
 
-    $('kpRA').innerHTML = rowsHtml('reg', ['0', '1', '2', '3', '4', '5', '6']);
-    $('kpRB').innerHTML = rowsHtml('reg', ['7', '8', '9', 'A', 'B', 'C', 'D', 'E']);
+    $('kpRA').innerHTML = rowsHtml('reg', ['0', '1', '2', '3', '4', '5', '6'], 0);
+    $('kpRB').innerHTML = rowsHtml('reg', ['7', '8', '9', 'A', 'B', 'C', 'D', 'E'], 7);
     $('kpRets').innerHTML = rowsHtml('ret', ['В4', 'В3', 'В2', 'В1', 'В0']);
     $('kpStack').innerHTML = rowsHtml('stk', ['T', 'Z', 'Y', 'X', 'X1']);
-
-    var shift = { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0, '6': 0,
-      '7': 7, '8': 7, '9': 7, 'A': 7, 'B': 7, 'C': 7, 'D': 7, 'E': 7 };
-    var rb = document.querySelectorAll('#kpRB [data-g="reg"]');
-    for (var j = 0; j < rb.length; j++) rb[j].setAttribute('data-i', String(j + 7));
 
     $('kpRead').addEventListener('click', doRead);
     $('kpWrite').addEventListener('click', doWrite);
